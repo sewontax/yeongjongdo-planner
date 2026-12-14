@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영종도 당일치기 드라이브 플래너</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2327; --sub: #69737a; --line: #e4e2dc;
+    --sea: #0f6e8c; --sea-soft: #e3f1f5; --sun: #e9833a; --sun-soft: #fdf0e6; --ok: #2f8a57; --warn: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  .app { display: flex; height: 100vh; }
+  aside { width: 430px; min-width: 360px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; }
+  #map { flex: 1; min-height: 300px; }
+  header { padding: 18px 20px 10px; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: -0.3px; }
+  header p { margin: 4px 0 0; color: var(--sub); font-size: 12px; }
+  section { padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 13px; color: var(--sub); margin: 0 0 8px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 13px; }
+  .grid2 label { display: flex; flex-direction: column; gap: 3px; color: var(--sub); font-size: 12px; }
+  input[type=text], input[type=time], input[type=number], select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 14px; background: #fff; color: var(--ink); }
+  input[type=text] { flex: 1; min-width: 0; }
+  input[type=number] { width: 58px; padding: 3px 6px; font-size: 13px; }
+  button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; padding: 7px 10px; cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { background: #f2f1ec; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--sea); color: #fff; border-color: var(--sea); font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #0c5f79; }
+  button.accent { background: var(--sun); color: #fff; border-color: var(--sun); font-weight: 600; }
+  button.accent:hover:not(:disabled) { background: #d6732c; }
+  button.small { padding: 3px 7px; font-size: 12px; }
+  button.ghost { border-color: transparent; background: transparent; color: var(--sub); }
+  .hint { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.5; }
+  .origin-info { font-size: 13px; margin-top: 6px; color: var(--sea); }
+
+  /* 탭 */
+  .tabs { display: flex; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 3; }
+  .tabs button { flex: 1; border: 0; border-radius: 0; padding: 12px 0; font-size: 14px; color: var(--sub); border-bottom: 2px solid transparent; background: transparent; }
+  .tabs button.on { color: var(--ink); font-weight: 700; border-bottom-color: var(--sea); }
+  .tab { display: none; } .tab.on { display: block; }
+
+  /* 검색 결과 */
+  .results { margin-top: 8px; max-height: 260px; overflow-y: auto; }
+  .result { display: flex; gap: 8px; align-items: center; padding: 7px 4px; border-bottom: 1px dashed var(--line); font-size: 13px; }
+  .result .grow { flex: 1; min-width: 0; cursor: pointer; }
+  .result .grow b { display: block; font-size: 14px; }
+  .result .grow span { color: var(--sub); font-size: 12px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 스팟 카드 */
+  .spot { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 7px; display: grid; grid-template-columns: 22px 1fr auto; gap: 3px 8px; align-items: start; }
+  .spot.active { border-color: var(--sea); box-shadow: 0 0 0 2px var(--sea-soft); }
+  .spot.on { background: var(--sun-soft); border-color: #f3c9a5; }
+  .spot > input[type=checkbox] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--sun); }
+  .spot .name { font-weight: 600; font-size: 15px; cursor: pointer; }
+  .cat { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: var(--sea-soft); color: var(--sea); margin-left: 4px; font-weight: 500; vertical-align: 1px; }
+  .spot .metric { text-align: right; font-variant-numeric: tabular-nums; }
+  .spot .metric b { font-size: 14px; display: block; }
+  .spot .metric span { font-size: 12px; color: var(--sub); }
+  .spot .memo { grid-column: 2 / 4; font-size: 12px; color: var(--sub); }
+  .spot .actions { grid-column: 2 / 4; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--sub); }
+  .spot .actions a { color: var(--sea); text-decoration: none; }
+  .spot .edit { grid-column: 1 / 4; display: none; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .spot.editing .edit { display: grid; grid-template-columns: 1fr 90px; }
+  .spot .edit input { font-size: 13px; padding: 5px 8px; }
+  .spot .edit .full { grid-column: 1 / 3; }
+  .est { font-size: 10px; color: var(--sun); border: 1px solid var(--sun); border-radius: 4px; padding: 0 3px; margin-left: 3px; vertical-align: 1px; font-weight: 500; }
+
+  /* 진행/결과 */
+  .progress { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 8px; display: none; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--sun); transition: width .2s; }
+  .summary { margin-top: 10px; padding: 12px; background: var(--sea-soft); border-radius: 10px; font-size: 13px; color: var(--sea); line-height: 1.6; }
+  .summary b { font-size: 15px; }
+  .summary .save { color: var(--ok); font-weight: 600; }
+  .order { list-style: none; padding: 0; margin: 10px 0 0; }
+  .order li { display: flex; align-items: center; gap: 6px; padding: 5px 0; font-size: 13px; border-bottom: 1px dashed var(--line); }
+  .num { width: 20px; height: 20px; border-radius: 50%; background: var(--sun); color: #fff; font-size: 11px; display: grid; place-items: center; flex: none; font-weight: 700; }
+  .order li .grow { flex: 1; }
+
+  table.tt { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+  table.tt th { text-align: left; font-size: 11px; color: var(--sub); font-weight: 600; border-bottom: 1px solid var(--line); padding: 5px 4px; }
+  table.tt td { padding: 7px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.tt td.t { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.tt tr.drive td { color: var(--sub); font-size: 12px; border-bottom: 1px dashed var(--line); background: #fafaf7; }
+  table.tt tr.drive a { color: var(--sea); text-decoration: none; }
+  .late { color: var(--warn); font-weight: 600; }
+
+  footer { padding: 14px 20px; font-size: 12px; color: var(--sub); margin-top: auto; }
+  footer a { color: var(--sub); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 200; max-width: 90vw; }
+  .toast.show { opacity: .95; }
+
+  /* 지도 핀 */
+  .pin { background: #fff; border: 2px solid var(--sea); color: var(--ink); border-radius: 14px; padding: 3px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.18); cursor: pointer; position: relative; margin-bottom: 8px; }
+  .pin::after { content: ""; position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: var(--sea); border-bottom: 0; }
+  .pin.off { opacity: .55; }
+  .pin.on { border-color: var(--sun); background: var(--sun); color: #fff; }
+  .pin.on::after { border-top-color: var(--sun); }
+  .pin.origin { border-color: #222; background: #222; color: #fff; }
+  .pin.origin::after { border-top-color: #222; }
+  .pin.result { border-color: #7a52c7; border-style: dashed; }
+  .pin.result::after { border-top-color: #7a52c7; }
+
+  /* 키 설정 */
+  .overlay { position: fixed; inset: 0; background: rgba(20,24,28,.55); display: grid; place-items: center; z-index: 100; padding: 16px; }
+  .overlay.hidden { display: none; }
+  .card { background: #fff; border-radius: 14px; padding: 22px; width: 100%; max-width: 500px; max-height: 92vh; overflow-y: auto; }
+  .card h3 { margin: 0 0 6px; }
+  .card label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  .card input { width: 100%; }
+  .card ol { font-size: 13px; color: var(--sub); padding-left: 18px; line-height: 1.7; margin: 8px 0; }
+  .card code { background: #f2f1ec; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+  @media (max-width: 760px) {
+    .app { flex-direction: column-reverse; height: auto; }
+    #map { height: 42vh; flex: none; position: sticky; top: 0; z-index: 5; }
+    aside { width: 100%; min-width: 0; border-right: 0; }
+  }
+  @media print {
+    #map, .tabs, .noprint, footer, header p, .toast, .overlay { display: none !important; }
+    .app { display: block; height: auto; } aside { width: 100%; border: 0; overflow: visible; }
+    .tab { display: block !important; } #tabSpots { display: none !important; }
+    section { border: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 키 설정 -->
+<div id="setup" class="overlay hidden">
+  <div class="card">
+    <h3>카카오 API 키 입력</h3>
+    <ol>
+      <li><a href="https://developers.kakao.com" target="_blank" rel="noopener">developers.kakao.com</a> 로그인 → <b>앱 생성</b></li>
+      <li>앱 관리 → <b>카카오맵 → 사용 설정</b>의 상태를 <b>ON</b></li>
+      <li><b>앱 → 플랫폼 키 → JavaScript 키 → JavaScript SDK 도메인</b>에 <code>http://localhost:8080</code> 등록</li>
+      <li>플랫폼 키 화면에서 <b>JavaScript 키</b>, <b>REST API 키</b> 복사</li>
+    </ol>
+    <label for="jsKeyInput">JavaScript 키 (지도·장소검색, 필수)</label>
+    <input type="text" id="jsKeyInput" placeholder="32자리 키">
+    <label for="restKeyInput">REST API 키 (실제 도로 거리·시간·최적 경로, 권장)</label>
+    <input type="text" id="restKeyInput" placeholder="비워두면 직선거리 기반 추정치로 계산">
+    <div class="row" style="margin-top:16px; justify-content:flex-end">
+      <button id="closeSetup" class="ghost">닫기</button>
+      <button class="primary" id="saveKeys">저장하고 시작</button>
+    </div>
+    <p class="hint">키는 이 브라우저(localStorage)에만 저장됩니다. 이 파일을 다른 사람에게 공유할 땐 파일 안 CONFIG에 키를 넣지 마세요.</p>
+  </div>
+</div>
+
+<div class="app">
+  <aside>
+    <header>
+      <h1>🚗 영종도 당일치기 플래너</h1>
+      <p>스팟을 고르면 실제 도로 기준 최적 순서와 시간표를 자동으로 만들어요.</p>
+    </header>
+
+    <section class="noprint">
+      <h2>출발 설정</h2>
+      <div class="row">
+        <input type="text" id="originInput" placeholder="출발지 (장소명·주소)">
+        <button id="originSearch">설정</button>
+        <button id="originGeo" title="현재 위치">📍</button>
+      </div>
+      <div class="origin-info" id="originInfo">지도를 불러오는 중…</div>
+      <div class="grid2" style="margin-top:10px">
+        <label>출발 시각<input type="time" id="departTime" value="09:00"></label>
+        <label>귀가 목표 시각<input type="time" id="homeBy" value="20:00"></label>
+        <label>경로 기준
+          <select id="priority">
+            <option value="RECOMMEND">추천 경로</option>
+            <option value="TIME">최단 시간</option>
+            <option value="DISTANCE">최단 거리</option>
+          </select>
+        </label>
+        <label>순서 최적화 기준
+          <select id="optBy">
+            <option value="duration">이동 시간 최소</option>
+            <option value="distance">이동 거리 최소</option>
+          </select>
+        </label>
+      </div>
+      <label style="font-size:13px; display:block; margin-top:8px"><input type="checkbox" id="returnHome" checked> 마지막에 출발지로 돌아오기</label>
+    </section>
+
+    <nav class="tabs">
+      <button class="on" data-tab="tabSpots">① 스팟 고르기</button>
+      <button data-tab="tabPlan">② 경로·시간표</button>
+    </nav>
+
+    <div class="tab on" id="tabSpots">
+      <section>
+        <h2>스팟 검색해서 추가</h2>
+        <div class="row">
+          <input type="text" id="searchInput" placeholder="예: 칼국수, 카페, 실미도, 예단포">
+          <button id="searchBtn">검색</button>
+        </div>
+        <label style="font-size:12px; color:var(--sub); display:block; margin-top:6px"><input type="checkbox" id="searchLocal" checked> 영종도·무의도 주변에서만 찾기</label>
+        <div class="results" id="results"></div>
+      </section>
+      <section>
+        <h2>내 스팟 <span id="spotCount"></span>
+          <span class="row">
+            <button class="small" id="sortBtn">가까운 순</button>
+            <button class="small" id="resetSpots" title="기본 스팟 목록으로 되돌리기">초기화</button>
+          </span>
+        </h2>
+        <div id="spotList"></div>
+        <div class="hint">체크 = 오늘 갈 곳. 이름을 누르면 출발지에서의 경로가 지도에 보여요. ✎로 이름·분류·메모 수정, ✕로 삭제.</div>
+        <button class="accent" id="planBtn" style="width:100%; margin-top:10px; padding:11px">체크한 스팟으로 최적 경로·시간표 만들기 →</button>
+      </section>
+    </div>
+
+    <div class="tab" id="tabPlan">
+      <section>
+        <h2>최적 경로 <button class="small noprint" id="replanBtn">다시 최적화</button></h2>
+        <div id="planStatus" class="hint">① 탭에서 스팟을 체크하고 버튼을 누르세요.</div>
+        <div class="progress" id="progress"><i></i></div>
+        <div id="planSummary"></div>
+        <ul class="order noprint" id="orderList"></ul>
+        <div class="row noprint" id="orderActions" style="margin-top:8px; display:none">
+          <button id="manualBtn" style="flex:1">이 순서로 시간표 다시 계산</button>
+        </div>
+      </section>
+      <section>
+        <h2>여행 시간표
+          <span class="row noprint">
+            <button class="small" id="copyBtn">텍스트 복사</button>
+            <button class="small" id="printBtn">인쇄/PDF</button>
+          </span>
+        </h2>
+        <div id="timetable" class="hint">경로를 계산하면 여기에 시간표가 만들어져요.</div>
+      </section>
+    </div>
+
+    <footer>
+      <span id="modeLabel"></span> · <a href="#" id="resetKeys">API 키 설정</a>
+    </footer>
+  </aside>
+  <main id="map"></main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================================================================
+   1) 키 — 여기에 넣거나, 비워두면 첫 실행 때 입력창이 뜹니다.
+   ================================================================ */
+const CONFIG = {
+  KAKAO_JS_KEY: '',     // JavaScript 키
+  KAKAO_REST_KEY: ''    // REST API 키 (카카오모빌리티 자동차 길찾기)
+};
+const DEFAULT_ORIGIN = '서울역';
+
+/* ================================================================
+   2) 기본 스팟 (페이지에서 추가·수정·삭제 가능, 브라우저에 저장됨)
+   ================================================================ */
+const DEFAULT_SPOTS = [
+  { name: '을왕리해수욕장',    query: '을왕리해수욕장',          cat: '해변',   stay: 90, on: true,  lat: 37.4473, lng: 126.3727, memo: '조개구이·카페거리, 일몰 명소' },
+  { name: '선녀바위해수욕장',  query: '선녀바위해수욕장',        cat: '해변',   stay: 30, on: true,  lat: 37.4420, lng: 126.3775, memo: '기암괴석 포토스팟' },
+  { name: '왕산해수욕장',      query: '왕산해수욕장',            cat: '해변',   stay: 40, on: false, lat: 37.4575, lng: 126.3600, memo: '을왕리보다 한적한 해변' },
+  { name: '마시안해변',        query: '마시안해변',              cat: '해변',   stay: 60, on: true,  lat: 37.4100, lng: 126.4210, memo: '갯벌·오션뷰 카페, 일몰' },
+  { name: '하나개해수욕장',    query: '하나개해수욕장',          cat: '무의도', stay: 90, on: true,  lat: 37.3830, lng: 126.4215, memo: '무의도, 해상관광탐방로' },
+  { name: '소무의도',          query: '소무의도 인도교',         cat: '무의도', stay: 90, on: false, lat: 37.3775, lng: 126.4395, memo: '인도교 건너 섬 둘레길' },
+  { name: '파라다이스시티',    query: '파라다이스시티',          cat: '리조트', stay: 90, on: false, lat: 37.4372, lng: 126.4560, memo: '아트·스파·쇼핑' },
+  { name: '인스파이어 리조트', query: '인스파이어 엔터테인먼트 리조트', cat: '리조트', stay: 90, on: false, lat: 37.4630, lng: 126.4590, memo: '실내 복합리조트' },
+  { name: '인천공항 T1',       query: '인천국제공항 제1여객터미널', cat: '실내', stay: 60, on: false, lat: 37.4490, lng: 126.4508, memo: '비 오는 날 대안' },
+  { name: '영종씨사이드파크',  query: '영종씨사이드파크',        cat: '공원',   stay: 60, on: false, lat: 37.4925, lng: 126.5690, memo: '해안 산책로·레일바이크' },
+  { name: '구읍뱃터',          query: '구읍뱃터',                cat: '포구',   stay: 50, on: true,  lat: 37.4995, lng: 126.5880, memo: '회·해물 식당' }
+];
+
+/* ================================================================ */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} }
+};
+const KEYS = {
+  js: CONFIG.KAKAO_JS_KEY || store.get('yj_js_key', ''),
+  rest: CONFIG.KAKAO_REST_KEY || store.get('yj_rest_key', '')
+};
+const state = {
+  map: null, places: null, geocoder: null,
+  origin: null, originPin: null,
+  spots: [], pins: {}, resultPins: [], lines: [],
+  activeId: null, restOk: !!KEYS.rest,
+  order: [],          // 현재 계획된 방문 순서 (spot id)
+  lastPlan: null,     // 마지막 시간표 데이터
+  cache: new Map()
+};
+
+function toast(msg, ms = 3200) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+const fmtKm  = (m) => m >= 1000 ? (m / 1000).toFixed(1) + 'km' : Math.round(m) + 'm';
+const fmtMin = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`; };
+const fmtClock = (min) => { const d = Math.floor(min / 1440); min = ((Math.round(min) % 1440) + 1440) % 1440; return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0') + (d > 0 ? ' (+1일)' : ''); };
+const toMin = (hhmm) => { const [h, m] = (hhmm || '00:00').split(':').map(Number); return h * 60 + m; };
+
+/* ---------- 스팟 저장/불러오기 ---------- */
+function loadSpots() {
+  const saved = store.get('yj_spots_v2', null);
+  if (saved && Array.isArray(saved) && saved.length) { state.spots = saved; return false; }
+  state.spots = DEFAULT_SPOTS.map(s => ({ ...s, id: uid(), refined: false }));
+  return true;
+}
+function saveSpots() {
+  store.set('yj_spots_v2', state.spots.map(({ route, ...s }) => s));
+}
+const spotById = (id) => state.spots.find(s => s.id === id);
+const selected = () => state.spots.filter(s => s.on);
+
+/* ---------- 키 설정 ---------- */
+function showSetup() { $('jsKeyInput').value = KEYS.js; $('restKeyInput').value = KEYS.rest; $('setup').classList.remove('hidden'); }
+$('saveKeys').onclick = () => {
+  const js = $('jsKeyInput').value.trim(), rest = $('restKeyInput').value.trim();
+  if (!js) return toast('JavaScript 키는 꼭 필요해요.');
+  store.set('yj_js_key', js);
+  rest ? store.set('yj_rest_key', rest) : store.del('yj_rest_key');
+  location.reload();
+};
+$('closeSetup').onclick = () => $('setup').classList.add('hidden');
+$('resetKeys').onclick = (e) => { e.preventDefault(); showSetup(); };
+
+/* ---------- SDK ---------- */
+function loadSdk() {
+  if (!KEYS.js) { showSetup(); $('originInfo').textContent = 'API 키를 먼저 입력해주세요.'; return; }
+  if (location.protocol === 'file:') {
+    $('originInfo').innerHTML = '⚠️ 파일을 더블클릭(file://)으로 열면 카카오 지도가 동작하지 않아요. <b>http://localhost:8080</b> 으로 열어주세요.';
+  }
+  const s = document.createElement('script');
+  s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(KEYS.js)}&autoload=false&libraries=services`;
+  s.onload = () => kakao.maps.load(init);
+  s.onerror = () => { $('originInfo').textContent = '❌ 카카오 지도 SDK 로드 실패 — JavaScript 키, JavaScript SDK 도메인 등록, 카카오맵 사용 설정(ON)을 확인하세요.'; };
+  document.head.appendChild(s);
+}
+
+/* ---------- 장소 검색 ---------- */
+const YJ_BOUNDS = () => new kakao.maps.LatLngBounds(new kakao.maps.LatLng(37.35, 126.33), new kakao.maps.LatLng(37.54, 126.63));
+function keywordSearch(query, opts = {}) {
+  return new Promise((resolve) => {
+    state.places.keywordSearch(query, (data, status) => resolve(status === kakao.maps.services.Status.OK ? data : []), opts);
+  });
+}
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+async function refineDefaultSpots() {
+  const todo = state.spots.filter(s => !s.refined && s.query);
+  await Promise.all(todo.map(async (s) => {
+    const res = await keywordSearch(s.query, { bounds: YJ_BOUNDS() });
+    const hit = res.find(r => haversine(s, { lat: +r.y, lng: +r.x }) < 4000);
+    if (hit) { s.lat = +hit.y; s.lng = +hit.x; s.address = hit.road_address_name || hit.address_name; s.url = hit.place_url; }
+    s.refined = true;
+  }));
+  saveSpots();
+}
+async function doSearch() {
+  const q = $('searchInput').value.trim(); if (!q) return;
+  const opts = $('searchLocal').checked ? { bounds: YJ_BOUNDS() } : {};
+  const res = await keywordSearch(q, opts);
+  state.lastResults = res;
+  clearResultPins();
+  if (!res.length) { $('results').innerHTML = '<div class="hint">검색 결과가 없어요. "주변에서만" 체크를 풀거나 다른 이름으로 찾아보세요.</div>'; return; }
+  $('results').innerHTML = res.map((r, i) => {
+    const exists = state.spots.some(s => haversine(s, { lat: +r.y, lng: +r.x }) < 30);
+    return `<div class="result" data-i="${i}">
+      <div class="grow" data-act="peek"><b>${esc(r.place_name)}</b><span>${esc(r.category_group_name || (r.category_name || '').split('>').pop().trim())} · ${esc(r.road_address_name || r.address_name)}</span></div>
+      <button class="small ${exists ? '' : 'primary'}" data-act="add" ${exists ? 'disabled' : ''}>${exists ? '추가됨' : '+ 추가'}</button></div>`;
+  }).join('');
+  const pts = [];
+  res.forEach(r => {
+    const ll = new kakao.maps.LatLng(+r.y, +r.x); pts.push(ll);
+    state.resultPins.push(makePin(r.place_name, 'result', null, ll));
+  });
+  fitTo(pts);
+}
+function clearResultPins() { state.resultPins.forEach(p => p.setMap(null)); state.resultPins = []; }
+$('searchBtn').onclick = doSearch;
+$('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+$('results').addEventListener('click', e => {
+  const row = e.target.closest('.result'); if (!row) return;
+  const r = state.lastResults[+row.dataset.i];
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'add') {
+    const cat = guessCat(r);
+    const s = { id: uid(), name: r.place_name, cat, stay: cat === '식당' ? 60 : cat === '카페' ? 50 : 60, on: true, lat: +r.y, lng: +r.x,
+                memo: r.road_address_name || r.address_name, address: r.road_address_name || r.address_name, url: r.place_url, refined: true };
+    state.spots.push(s); saveSpots(); drawPins(); renderList();
+    if (state.origin) directions(state.origin, s).then(rt => { s.route = rt; renderList(); });
+    e.target.disabled = true; e.target.textContent = '추가됨'; e.target.classList.remove('primary');
+    toast(`'${s.name}' 추가! (오늘 갈 곳에 체크됨)`);
+  } else if (act === 'peek') {
+    state.map.setLevel(4); state.map.panTo(new kakao.maps.LatLng(+r.y, +r.x));
+  }
+});
+function guessCat(r) {
+  const g = r.category_group_code, n = r.category_name || '';
+  if (g === 'FD6') return '식당';
+  if (g === 'CE7') return '카페';
+  if (g === 'AT4') return '관광';
+  if (/해수욕장|해변/.test(n)) return '해변';
+  if (g === 'AD5') return '숙소';
+  return (n.split('>').pop() || '기타').trim().slice(0, 6);
+}
+
+/* ---------- 길찾기 API ---------- */
+const NAVI = 'https://apis-navi.kakaomobility.com/v1';
+const priority = () => $('priority').value;
+function estimate(a, b) {
+  const d = haversine(a, b) * 1.35;
+  const kmh = d > 20000 ? 60 : 35;
+  return { distance: d, duration: d / (kmh / 3.6), estimated: true };
+}
+function restFailed(msg) {
+  if (!state.restOk) return;
+  state.restOk = false; updateModeLabel();
+  toast(msg + ' → 직선거리 기반 추정치로 전환합니다.', 5000);
+}
+function updateModeLabel() {
+  $('modeLabel').textContent = state.restOk ? '✅ 실제 도로 경로 (카카오모빌리티)' : '⚠️ 추정 모드 (직선거리×1.35)';
+}
+const ck = (p) => `${(+p.lng).toFixed(5)},${(+p.lat).toFixed(5)}`;
+async function directions(a, b, withPath = false) {
+  if (!state.restOk) return estimate(a, b);
+  const key = `${ck(a)}>${ck(b)}|${priority()}|${withPath}`;
+  if (state.cache.has(key)) return state.cache.get(key);
+  const url = `${NAVI}/directions?origin=${ck(a)}&destination=${ck(b)}&priority=${priority()}&summary=${withPath ? 'false' : 'true'}`;
+  try {
+    const r = await fetch(url, { headers: { Authorization: `KakaoAK ${KEYS.rest}` } });
+    if (r.status === 401 || r.status === 403) { restFailed(`REST API 키 인증 오류(${r.status})`); return estimate(a, b); }
+    if (r.status === 429) { restFailed('길찾기 API 호출 한도 초과(429)'); return estimate(a, b); }
+    const j = await r.json();
+    const route = j.routes && j.routes[0];
+    let out;
+    if (!route || route.result_code !== 0) {
+      // 104 = 출발지와 도착지가 5m 이내 등 → 0으로 처리
+      out = route && route.result_code === 104 ? { distance: 0, duration: 0, estimated: false } : { ...estimate(a, b), note: route?.result_msg };
+    } else {
+      out = { distance: route.summary.distance, duration: route.summary.duration, sections: route.sections, estimated: false };
+    }
+    state.cache.set(key, out);
+    return out;
+  } catch (e) {
+    restFailed('길찾기 API 호출 실패(네트워크/CORS)'); return estimate(a, b);
+  }
+}
+async function routeThrough(points) {          // [출발, ...경유, 도착] → 구간별 결과 + 경로선
+  if (!state.restOk) return { legs: points.slice(1).map((p, i) => estimate(points[i], p)), estimated: true };
+  if (points.length === 2) {
+    const r = await directions(points[0], points[1], true);
+    return { legs: [{ distance: r.distance, duration: r.duration, roads: r.sections ? r.sections.flatMap(s => s.roads) : null }], estimated: r.estimated };
+  }
+  const P = (p) => ({ x: +p.lng, y: +p.lat, name: String(p.name || '').slice(0, 30) });
+  const body = { origin: P(points[0]), destination: P(points[points.length - 1]), waypoints: points.slice(1, -1).map(P), priority: priority(), summary: false };
+  try {
+    const r = await fetch(`${NAVI}/waypoints/directions`, {
+      method: 'POST', headers: { Authorization: `KakaoAK ${KEYS.rest}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const j = await r.json();
+    const route = j.routes && j.routes[0];
+    if (!route || route.result_code !== 0) throw new Error(route ? route.result_msg : (j.msg || r.status));
+    return { legs: route.sections.map(s => ({ distance: s.distance, duration: s.duration, roads: s.roads })), estimated: false };
+  } catch (e) {
+    // 다중 경유지 실패 시 구간별 단일 길찾기로 대체
+    const legs = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const r = await directions(points[i], points[i + 1], true);
+      legs.push({ distance: r.distance, duration: r.duration, roads: r.sections ? r.sections.flatMap(s => s.roads) : null, estimated: r.estimated });
+    }
+    return { legs, estimated: legs.some(l => l.estimated) };
+  }
+}
+
+/* ---------- 지도 그리기 ---------- */
+function makePin(text, cls, onClick, latlng, z = 1) {
+  const el = document.createElement('div');
+  el.className = 'pin ' + cls; el.textContent = text;
+  if (onClick) el.addEventListener('click', onClick);
+  const ov = new kakao.maps.CustomOverlay({ position: latlng, content: el, yAnchor: 1, xAnchor: 0.5, clickable: true, zIndex: z });
+  ov.setMap(state.map); ov._el = el; return ov;
+}
+function drawPins() {
+  Object.values(state.pins).forEach(p => p.setMap(null)); state.pins = {};
+  state.spots.forEach(s => {
+    state.pins[s.id] = makePin(s.name, s.on ? 'on' : 'off', () => focusSpot(s.id), new kakao.maps.LatLng(s.lat, s.lng), s.on ? 3 : 1);
+  });
+  labelPinsByOrder();
+}
+function labelPinsByOrder() {
+  state.spots.forEach(s => {
+    const p = state.pins[s.id]; if (!p) return;
+    const idx = state.order.indexOf(s.id);
+    p._el.className = 'pin ' + (s.on ? 'on' : 'off');
+    p._el.textContent = (s.on && idx >= 0) ? `${idx + 1}. ${s.name}` : s.name;
+  });
+}
+function clearLines() { state.lines.forEach(l => l.setMap(null)); state.lines = []; }
+const LEG_COLORS = ['#e9833a', '#0f6e8c', '#7a52c7', '#2f8a57', '#c0392b', '#b8860b'];
+function drawRoads(roads, color) {
+  const path = [];
+  (roads || []).forEach(rd => { for (let i = 0; i < rd.vertexes.length; i += 2) path.push(new kakao.maps.LatLng(rd.vertexes[i + 1], rd.vertexes[i])); });
+  if (!path.length) return [];
+  const line = new kakao.maps.Polyline({ path, strokeWeight: 6, strokeColor: color, strokeOpacity: 0.85 });
+  line.setMap(state.map); state.lines.push(line); return path;
+}
+function drawStraight(a, b, color) {
+  const path = [new kakao.maps.LatLng(a.lat, a.lng), new kakao.maps.LatLng(b.lat, b.lng)];
+  const line = new kakao.maps.Polyline({ path, strokeWeight: 4, strokeColor: color, strokeOpacity: 0.8, strokeStyle: 'shortdash' });
+  line.setMap(state.map); state.lines.push(line); return path;
+}
+function fitTo(latlngs) {
+  if (!latlngs.length) return;
+  const b = new kakao.maps.LatLngBounds(); latlngs.forEach(p => b.extend(p)); state.map.setBounds(b, 50, 50, 50, 50);
+}
+
+/* ---------- 출발지 ---------- */
+async function setOrigin(o) {
+  state.origin = o; store.set('yj_origin', o);
+  if (state.originPin) state.originPin.setMap(null);
+  state.originPin = makePin('출발 · ' + o.name, 'origin', null, new kakao.maps.LatLng(o.lat, o.lng), 5);
+  $('originInfo').textContent = `📍 ${o.name}${o.address ? ' · ' + o.address : ''}`;
+  clearLines(); state.cache.clear();
+  computeFromOrigin();
+  fitTo([new kakao.maps.LatLng(o.lat, o.lng), ...state.spots.map(s => new kakao.maps.LatLng(s.lat, s.lng))]);
+}
+async function searchOrigin() {
+  const q = $('originInput').value.trim(); if (!q) return;
+  const res = await keywordSearch(q);
+  if (res.length) { const r = res[0]; return setOrigin({ name: r.place_name, address: r.road_address_name || r.address_name, lat: +r.y, lng: +r.x }); }
+  state.geocoder.addressSearch(q, (data, status) => {
+    if (status === kakao.maps.services.Status.OK) setOrigin({ name: q, lat: +data[0].y, lng: +data[0].x });
+    else toast('출발지를 찾지 못했어요. 다른 이름이나 주소로 검색해보세요.');
+  });
+}
+$('originSearch').onclick = searchOrigin;
+$('originInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchOrigin(); });
+$('originGeo').onclick = () => {
+  if (!navigator.geolocation) return toast('이 브라우저는 위치 기능을 지원하지 않아요.');
+  navigator.geolocation.getCurrentPosition(
+    p => { $('originInput').value = '현재 위치'; setOrigin({ name: '현재 위치', lat: p.coords.latitude, lng: p.coords.longitude }); },
+    () => toast('현재 위치를 가져오지 못했어요. 위치 권한을 확인해주세요.')
+  );
+};
+$('priority').addEventListener('change', () => { state.cache.clear(); if (state.origin) computeFromOrigin(); });
+
+/* ---------- 출발지 → 각 스팟 ---------- */
+async function runPool(tasks, n = 3, onTick) {
+  let i = 0, done = 0;
+  const worker = async () => { while (i < tasks.length) { const t = tasks[i++]; await t(); done++; onTick && onTick(done, tasks.length); } };
+  await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, worker));
+}
+async function computeFromOrigin() {
+  state.spots.forEach(s => s.route = null); renderList();
+  await runPool(state.spots.map(s => async () => { s.route = await directions(state.origin, s); renderList(); }));
+}
+
+/* ---------- 스팟 목록 ---------- */
+function kakaoLink(a, b) {
+  return `https://map.kakao.com/link/from/${encodeURIComponent(a.name)},${a.lat},${a.lng}/to/${encodeURIComponent(b.name)},${b.lat},${b.lng}`;
+}
+function renderList() {
+  const on = selected().length;
+  $('spotCount').textContent = `${on}/${state.spots.length}곳 선택`;
+  $('planBtn').disabled = on === 0;
+  const editing = state.editingId;
+  $('spotList').innerHTML = state.spots.map(s => {
+    const r = s.route;
+    const metric = !state.origin ? '' : r ? `<b>${fmtMin(r.duration)}${r.estimated ? '<span class="est">추정</span>' : ''}</b><span>${fmtKm(r.distance)}</span>` : '<span>계산 중…</span>';
+    return `<div class="spot ${s.on ? 'on' : ''} ${state.activeId === s.id ? 'active' : ''} ${editing === s.id ? 'editing' : ''}" data-id="${s.id}">
+      <input type="checkbox" data-act="toggle" ${s.on ? 'checked' : ''} aria-label="${esc(s.name)} 선택">
+      <div><span class="name" data-act="focus">${esc(s.name)}</span><span class="cat">${esc(s.cat)}</span></div>
+      <div class="metric">${metric}</div>
+      ${s.memo ? `<div class="memo">${esc(s.memo)}</div>` : ''}
+      <div class="actions">
+        체류 <input type="number" min="0" step="10" value="${s.stay}" data-f="stay">분
+        ${state.origin ? `· <a href="${kakaoLink(state.origin, s)}" target="_blank" rel="noopener">카카오맵 ↗</a>` : ''}
+        <span style="flex:1"></span>
+        <button class="small ghost" data-act="edit" title="수정">✎</button>
+        <button class="small ghost" data-act="del" title="삭제">✕</button>
+      </div>
+      <div class="edit">
+        <input type="text" data-f="name" value="${esc(s.name)}" placeholder="이름">
+        <input type="text" data-f="cat" value="${esc(s.cat)}" placeholder="분류">
+        <input type="text" class="full" data-f="memo" value="${esc(s.memo)}" placeholder="메모 (예: 점심, 예약 12시)">
+      </div>
+    </div>`;
+  }).join('') || '<div class="hint">스팟이 없어요. 위에서 검색해서 추가하세요.</div>';
+}
+$('spotList').addEventListener('click', e => {
+  const card = e.target.closest('.spot'); if (!card) return;
+  const s = spotById(card.dataset.id), act = e.target.closest('[data-act]')?.dataset.act;
+  if (!act) return;
+  if (act === 'toggle') { s.on = e.target.checked; saveSpots(); state.order = state.order.filter(id => spotById(id)?.on); renderList(); labelPinsByOrder(); drawPins(); }
+  else if (act === 'focus') focusSpot(s.id);
+  else if (act === 'edit') { state.editingId = state.editingId === s.id ? null : s.id; renderList(); }
+  else if (act === 'del') {
+    if (!confirm(`'${s.name}'을(를) 목록에서 삭제할까요?`)) return;
+    state.spots = state.spots.filter(x => x !== s); state.order = state.order.filter(id => id !== s.id);
+    saveSpots(); drawPins(); renderList();
+  }
+});
+$('spotList').addEventListener('change', e => {
+  const f = e.target.dataset.f; if (!f) return;
+  const s = spotById(e.target.closest('.spot').dataset.id);
+  if (f === 'stay') s.stay = Math.max(0, +e.target.value || 0);
+  else if (f === 'memo') s.memo = e.target.value.trim();
+  else s[f] = e.target.value.trim() || s[f];
+  saveSpots();
+  if (f === 'name') { drawPins(); }
+  if (f !== 'stay') renderList();
+});
+$('sortBtn').onclick = () => {
+  state.spots.sort((a, b) => (b.on - a.on) || ((a.route?.duration ?? 1e9) - (b.route?.duration ?? 1e9)));
+  saveSpots(); renderList();
+};
+$('resetSpots').onclick = async () => {
+  if (!confirm('내 스팟 목록을 기본값으로 되돌릴까요? 추가·수정한 내용이 사라져요.')) return;
+  store.del('yj_spots_v2'); loadSpots(); state.order = [];
+  await refineDefaultSpots(); drawPins(); renderList(); if (state.origin) computeFromOrigin();
+};
+async function focusSpot(id) {
+  const s = spotById(id); state.activeId = id; renderList();
+  if (!state.origin) return;
+  clearLines();
+  const r = await directions(state.origin, s, true);
+  const path = r.sections ? drawRoads(r.sections.flatMap(x => x.roads), '#0f6e8c') : drawStraight(state.origin, s, '#0f6e8c');
+  fitTo(path);
+}
+
+/* ---------- 탭 ---------- */
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(id) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === id));
+}
+
+/* ================================================================
+   최적 경로: 실제 도로 시간 행렬 → 정확 해(Held-Karp) / 많으면 근사(최근접+2-opt)
+   ================================================================ */
+function solveOrder(cost, back) {
+  const n = cost.length, m = n - 1;            // 0 = 출발지, 1..m = 스팟
+  if (m <= 1) return m === 1 ? [0] : [];
+  if (m <= 12) {
+    const FULL = 1 << m, INF = 1e18;
+    const dp = new Float64Array(FULL * m).fill(INF), par = new Int8Array(FULL * m).fill(-1);
+    for (let j = 0; j < m; j++) dp[(1 << j) * m + j] = cost[0][j + 1];
+    for (let mask = 1; mask < FULL; mask++) {
+      for (let j = 0; j < m; j++) {
+        if (!(mask & (1 << j))) continue;
+        const v = dp[mask * m + j]; if (v >= INF) continue;
+        for (let k = 0; k < m; k++) {
+          if (mask & (1 << k)) continue;
+          const nm = mask | (1 << k), c = v + cost[j + 1][k + 1];
+          if (c < dp[nm * m + k]) { dp[nm * m + k] = c; par[nm * m + k] = j; }
+        }
+      }
+    }
+    let best = INF, last = -1;
+    for (let j = 0; j < m; j++) { const c = dp[(FULL - 1) * m + j] + (back ? cost[j + 1][0] : 0); if (c < best) { best = c; last = j; } }
+    const order = []; let mask = FULL - 1, j = last;
+    while (j >= 0) { order.push(j); const p = par[mask * m + j]; mask ^= (1 << j); j = p; }
+    return order.reverse();
+  }
+  // 근사: 최근접 이웃 + 2-opt
+  const left = new Set(Array.from({ length: m }, (_, i) => i)); const order = []; let cur = -1;
+  while (left.size) { let bj = -1, bc = Infinity; for (const j of left) { const c = cost[cur + 1][j + 1]; if (c < bc) { bc = c; bj = j; } } order.push(bj); left.delete(bj); cur = bj; }
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (let i = 0; i < m - 1; i++) for (let k = i + 1; k < m; k++) {
+      const cand = [...order.slice(0, i), ...order.slice(i, k + 1).reverse(), ...order.slice(k + 1)];
+      if (tourCost(cand, cost, back) + 1e-9 < tourCost(order, cost, back)) { order.splice(0, m, ...cand); improved = true; }
+    }
+  }
+  return order;
+}
+function tourCost(order, cost, back) {
+  let c = 0, prev = 0;
+  order.forEach(j => { c += cost[prev][j + 1]; prev = j + 1; });
+  return c + (back && order.length ? cost[prev][0] : 0);
+}
+
+async function buildMatrix(points, back) {
+  const n = points.length;
+  const dur = Array.from({ length: n }, () => Array(n).fill(0));
+  const dist = Array.from({ length: n }, () => Array(n).fill(0));
+  let estimated = false;
+  const tasks = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    if (i === j || (j === 0 && !back)) continue;
+    tasks.push(async () => { const r = await directions(points[i], points[j]); dur[i][j] = r.duration; dist[i][j] = r.distance; if (r.estimated) estimated = true; });
+  }
+  $('progress').style.display = 'block';
+  await runPool(tasks, 4, (d, t) => { $('progress').firstElementChild.style.width = (d / t * 100) + '%'; $('planStatus').textContent = `실제 도로 이동시간 조회 중… ${d}/${t}`; });
+  $('progress').style.display = 'none';
+  return { dur, dist, estimated };
+}
+
+async function makePlan() {
+  if (!state.origin) return toast('출발지를 먼저 설정해주세요.');
+  const spots = selected();
+  if (!spots.length) return toast('오늘 갈 스팟을 하나 이상 체크해주세요.');
+  const back = $('returnHome').checked;
+  const calls = state.restOk ? spots.length * (spots.length + (back ? 1 : 0)) : 0;
+  if (calls > 120 && !confirm(`${spots.length}곳은 길찾기 API를 약 ${calls}번 호출해요. 계속할까요?`)) return;
+  showTab('tabPlan');
+  $('planBtn').disabled = $('replanBtn').disabled = true;
+  try {
+    const points = [state.origin, ...spots];
+    const M = await buildMatrix(points, back);
+    const cost = $('optBy').value === 'distance' ? M.dist : M.dur;
+    const best = solveOrder(cost, back);
+    const listOrder = spots.map((_, i) => i);
+    const before = tourCost(listOrder, cost, back), after = tourCost(best, cost, back);
+    state.order = best.map(j => spots[j].id);
+    state.optInfo = { before, after, by: $('optBy').value, exact: spots.length <= 12, estimated: M.estimated };
+    await renderPlan();
+  } finally {
+    $('planBtn').disabled = $('replanBtn').disabled = false;
+  }
+}
+$('planBtn').onclick = makePlan;
+$('replanBtn').onclick = makePlan;
+$('manualBtn').onclick = () => { state.optInfo = null; renderPlan(); };
+['departTime', 'homeBy'].forEach(id => $(id).addEventListener('change', () => { if (state.lastPlan) renderTimetable(state.lastPlan); }));
+
+/* ---------- 순서 목록 (수동 조정) ---------- */
+function renderOrder() {
+  $('orderList').innerHTML = state.order.map((id, i) => {
+    const s = spotById(id);
+    return `<li data-i="${i}"><span class="num">${i + 1}</span><span class="grow">${esc(s.name)}</span>
+      <button class="small" data-mv="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+      <button class="small" data-mv="1" ${i === state.order.length - 1 ? 'disabled' : ''}>↓</button></li>`;
+  }).join('');
+  $('orderActions').style.display = state.order.length > 1 ? 'flex' : 'none';
+}
+$('orderList').addEventListener('click', e => {
+  const mv = e.target.dataset.mv; if (!mv) return;
+  const i = +e.target.closest('li').dataset.i, j = i + (+mv);
+  [state.order[i], state.order[j]] = [state.order[j], state.order[i]];
+  renderOrder(); labelPinsByOrder();
+  $('manualBtn').classList.add('accent');
+});
+
+/* ---------- 경로 그리기 + 시간표 ---------- */
+async function renderPlan() {
+  $('manualBtn').classList.remove('accent');
+  const back = $('returnHome').checked;
+  const stops = state.order.map(spotById).filter(Boolean);
+  const points = [state.origin, ...stops, ...(back ? [state.origin] : [])];
+  $('planStatus').textContent = '경로 그리는 중…';
+  const res = await routeThrough(points);
+
+  clearLines(); const all = [];
+  res.legs.forEach((leg, i) => {
+    const color = LEG_COLORS[i % LEG_COLORS.length];
+    all.push(...(leg.roads ? drawRoads(leg.roads, color) : drawStraight(points[i], points[i + 1], color)));
+  });
+  fitTo(all); labelPinsByOrder(); renderOrder();
+
+  const totalD = res.legs.reduce((a, l) => a + l.distance, 0), totalT = res.legs.reduce((a, l) => a + l.duration, 0);
+  let html = `<div class="summary">총 이동 <b>${fmtKm(totalD)}</b> · 운전 <b>${fmtMin(totalT)}</b>${res.estimated ? ' <span class="est">추정</span>' : ''}`;
+  const oi = state.optInfo;
+  if (oi) {
+    const saved = oi.before - oi.after;
+    const unit = oi.by === 'distance' ? fmtKm(saved) : fmtMin(saved);
+    html += `<br>${oi.exact ? '모든 순서를 비교한 최적 순서' : '근사 최적 순서(13곳 이상)'}예요.`;
+    html += saved > 30 ? ` 목록 순서보다 <span class="save">${unit} 절약</span>` : ' 목록 순서가 이미 최적이었어요.';
+  } else html += '<br>직접 정한 순서로 계산했어요.';
+  html += `<div style="margin-top:4px; font-size:12px; color:var(--sub)">경로 기준: ${$('priority').selectedOptions[0].text} · 현재 시점 교통 반영</div></div>`;
+  $('planSummary').innerHTML = html;
+  $('planStatus').textContent = '';
+
+  state.lastPlan = { points, legs: res.legs, stops, back, estimated: res.estimated };
+  renderTimetable(state.lastPlan);
+}
+
+function renderTimetable(p) {
+  let t = toMin($('departTime').value);
+  const homeBy = toMin($('homeBy').value);
+  const rows = [], text = [`[영종도 당일치기 시간표] 출발 ${fmtClock(t)} · ${p.points[0].name}`];
+  rows.push(`<tr><td class="t">${fmtClock(t)}</td><td><b>출발</b> · ${esc(p.points[0].name)}</td><td></td></tr>`);
+  let stayTotal = 0;
+  p.legs.forEach((leg, i) => {
+    const a = p.points[i], b = p.points[i + 1];
+    rows.push(`<tr class="drive"><td></td><td>🚗 ${fmtKm(leg.distance)} · ${fmtMin(leg.duration)}${leg.estimated || p.estimated ? ' <span class="est">추정</span>' : ''}</td>
+      <td><a href="${kakaoLink(a, b)}" target="_blank" rel="noopener">길안내 ↗</a></td></tr>`);
+    text.push(`   🚗 ${fmtKm(leg.distance)} / ${fmtMin(leg.duration)}`);
+    t += leg.duration / 60;
+    const isHome = p.back && i === p.legs.length - 1;
+    if (isHome) {
+      const late = t > homeBy;
+      rows.push(`<tr><td class="t ${late ? 'late' : ''}">${fmtClock(t)}</td><td><b>귀가</b> · ${esc(b.name)}${late ? ` <span class="late">(목표 ${$('homeBy').value}보다 ${Math.round(t - homeBy)}분 늦음)</span>` : ''}</td><td></td></tr>`);
+      text.push(`${fmtClock(t)} 귀가 · ${b.name}`);
+    } else {
+      const s = p.stops[i], arrive = t, leave = t + s.stay;
+      rows.push(`<tr><td class="t">${fmtClock(arrive)}<br><span style="font-weight:400;color:var(--sub);font-size:11px">~${fmtClock(leave)}</span></td>
+        <td><span class="num" style="display:inline-grid;margin-right:4px">${i + 1}</span><b>${esc(s.name)}</b> <span class="cat">${esc(s.cat)}</span>
+        <div style="font-size:12px;color:var(--sub);margin-top:2px">${s.stay}분 머무름${s.memo ? ' · ' + esc(s.memo) : ''}</div></td><td></td></tr>`);
+      text.push(`${fmtClock(arrive)}~${fmtClock(leave)} ${i + 1}. ${s.name} (${s.stay}분)`);
+      t = leave; stayTotal += s.stay;
+    }
+  });
+  if (!p.back) { text.push(`${fmtClock(t)} 일정 종료`); rows.push(`<tr><td class="t">${fmtClock(t)}</td><td><b>일정 종료</b></td><td></td></tr>`); }
+  const driveTotal = p.legs.reduce((a, l) => a + l.duration, 0);
+  const foot = `운전 ${fmtMin(driveTotal)} + 체류 ${fmtMin(stayTotal * 60)} = 총 ${fmtMin(driveTotal + stayTotal * 60)}`;
+  text.push(foot);
+  const lateWarn = p.back && t > homeBy ? `<div class="hint late">⚠️ 귀가 목표보다 늦어요. 체류시간을 줄이거나 스팟을 빼보세요.</div>` : '';
+  $('timetable').className = '';
+  $('timetable').innerHTML = `<table class="tt"><thead><tr><th style="width:70px">시각</th><th>일정</th><th style="width:60px"></th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    <div class="hint">${foot}</div>${lateWarn}
+    <div class="hint">※ 출발 시점 교통 기준 예상치예요. 주말 오전 영종대교·인천대교 방향, 오후 서울 방향 정체를 감안해 여유를 두세요.</div>`;
+  state.ttText = text.join('\n');
+}
+$('copyBtn').onclick = async () => {
+  if (!state.ttText) return toast('먼저 경로를 계산해주세요.');
+  try { await navigator.clipboard.writeText(state.ttText); toast('시간표를 복사했어요. 카톡에 붙여넣기 하세요!'); }
+  catch { prompt('아래 내용을 복사하세요', state.ttText); }
+};
+$('printBtn').onclick = () => { showTab('tabPlan'); window.print(); };
+
+/* ---------- 시작 ---------- */
+async function init() {
+  state.map = new kakao.maps.Map($('map'), { center: new kakao.maps.LatLng(37.445, 126.47), level: 9 });
+  state.map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+  state.places = new kakao.maps.services.Places();
+  state.geocoder = new kakao.maps.services.Geocoder();
+  updateModeLabel();
+  await refineDefaultSpots();
+  drawPins(); renderList();
+  const savedOrigin = store.get('yj_origin', null);
+  if (savedOrigin) { $('originInput').value = savedOrigin.name; setOrigin(savedOrigin); }
+  else { $('originInput').value = DEFAULT_ORIGIN; searchOrigin(); }
+}
+loadSpots();
+renderList();
+updateModeLabel();
+loadSdk();
+</script>
+</body>
+</html>
