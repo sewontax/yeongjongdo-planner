@@ -122,6 +122,18 @@
   .recbar button { flex: 1; }
   .recname { font-weight: 700; color: var(--sea); }
 
+  /* ---------- 함께 정하기 ---------- */
+  .by { font-size: 12px; padding: 1px 7px; border-radius: 99px; background: #efe9fb; color: #5b3aa8; margin-left: 4px; white-space: nowrap; }
+  .likes { grid-column: 1 / 4; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--sub); }
+  .likebtn.on { background: #fdeaf0; border-color: #d6487b; color: #b02a5c; font-weight: 600; }
+  .roombar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .whobtns { display: grid; gap: 8px; margin: 14px 0; }
+  .whobtns button { font-size: 17px; min-height: 50px; }
+  .finalbox { border: 2px solid var(--ok); border-radius: 12px; padding: 12px; }
+  .finalbox .head { font-weight: 700; color: var(--ok); font-size: 16px; }
+  body.inroom #resetSpots { display: none; }
+  body:not(.inroom) .roomonly { display: none !important; }
+
   /* ---------- 휴대폰 화면 ---------- */
   .m-only, .mnav, .mapfit { display: none; }
   @media screen and (max-width: 760px) {
@@ -232,6 +244,16 @@
   </div>
 </div>
 
+<!-- 여행 방: 이름 고르기 -->
+<div id="who" class="overlay hidden">
+  <div class="card">
+    <h3>누구세요?</h3>
+    <div class="hint">고른 이름으로 추천과 좋아요가 표시돼요.</div>
+    <div class="whobtns" id="whoBtns"></div>
+    <div class="row"><input type="text" id="whoNew" maxlength="12" placeholder="다른 이름으로 참여"><button id="whoAdd">참여</button></div>
+  </div>
+</div>
+
 <div class="app">
   <aside>
     <header>
@@ -274,6 +296,10 @@
     </nav>
 
     <div class="tab on" id="tabSpots">
+      <section id="roomSec">
+        <h2>함께 정하기</h2>
+        <div id="roomBox"></div>
+      </section>
       <section>
         <h2>고정 스팟 주변 추천</h2>
         <div id="recBase"></div>
@@ -303,6 +329,7 @@
         <h2>내 스팟 <span id="spotCount"></span>
           <span class="row">
             <button class="small" id="sortBtn">가까운 순</button>
+            <button class="small roomonly" id="likeSortBtn">좋아요 순</button>
             <button class="small" id="resetSpots" title="기본 스팟 목록으로 되돌리기">초기화</button>
           </span>
         </h2>
@@ -313,6 +340,7 @@
     </div>
 
     <div class="tab" id="tabPlan">
+      <section id="finalSec" style="display:none"><div class="finalbox" id="finalBox"></div></section>
       <section>
         <h2>최적 경로 <button class="small noprint" id="replanBtn">다시 최적화</button></h2>
         <div id="planStatus" class="hint">① 탭에서 스팟을 체크하고 버튼을 누르세요.</div>
@@ -322,6 +350,7 @@
         <div class="row noprint" id="orderActions" style="margin-top:8px; display:none">
           <button id="manualBtn" style="flex:1">이 순서로 시간표 다시 계산</button>
         </div>
+        <button id="finalBtn" class="primary roomonly noprint" style="width:100%; margin-top:8px; display:none">이 경로로 최종 확정</button>
       </section>
       <section>
         <h2>여행 시간표
@@ -359,6 +388,7 @@ const CONFIG = {
   KAKAO_JS_KEY: 'caa066d932da1a736651fca312510520',     // JavaScript 키
   KAKAO_REST_KEY: ''    // REST API 키 (카카오모빌리티 자동차 길찾기)
 };
+const ROOM_DB = 'https://yeongjongdo-planner-default-rtdb.asia-southeast1.firebasedatabase.app';   // 함께 쓰는 여행 방 저장소 (Firebase Realtime Database)
 const DEFAULT_ORIGIN = '서울역';
 
 /* ================================================================
@@ -412,12 +442,14 @@ const toMin = (hhmm) => { const [h, m] = (hhmm || '00:00').split(':').map(Number
 
 /* ---------- 스팟 저장/불러오기 ---------- */
 function loadSpots() {
+  if (room.id) { state.spots = []; return false; }
   const saved = store.get('yj_spots_v2', null);
   if (saved && Array.isArray(saved) && saved.length) { state.spots = saved; return false; }
   state.spots = DEFAULT_SPOTS.map(s => ({ ...s, id: uid(), refined: false }));
   return true;
 }
 function saveSpots() {
+  if (room.id) return pushSpots();
   store.set('yj_spots_v2', state.spots.map(({ route, ...s }) => s));
 }
 const spotById = (id) => state.spots.find(s => s.id === id);
@@ -700,7 +732,7 @@ function fitTo(latlngs) {
 
 /* ---------- 출발지 ---------- */
 async function setOrigin(o) {
-  state.origin = o; store.set('yj_origin', o);
+  state.origin = o; if (room.id) pushSettings(); else store.set('yj_origin', o);
   if (state.originPin) state.originPin.setMap(null);
   state.originPin = makePin('출발 · ' + o.name, 'origin', null, new kakao.maps.LatLng(o.lat, o.lng), 5);
   $('originInfo').textContent = `📍 ${o.name}${o.address ? ' · ' + o.address : ''}`;
@@ -720,6 +752,7 @@ async function searchOrigin() {
 $('originSearch').onclick = searchOrigin;
 $('originInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchOrigin(); });
 $('originGeo').onclick = () => {
+  if (room.id && !confirm('현재 위치를 출발지로 정하면 함께 쓰는 사람에게도 보여요. 계속할까요?')) return;
   if (!navigator.geolocation) return toast('이 브라우저는 위치 기능을 지원하지 않아요.');
   navigator.geolocation.getCurrentPosition(
     p => { $('originInput').value = '현재 위치'; setOrigin({ name: '현재 위치', lat: p.coords.latitude, lng: p.coords.longitude }); },
@@ -754,7 +787,7 @@ function renderList() {
     const metric = !state.origin ? '' : r ? `<b>${fmtMin(r.duration)}${r.estimated ? '<span class="est">추정</span>' : ''}</b><span>${fmtKm(r.distance)}</span>` : '<span>계산 중…</span>';
     return `<div class="spot ${s.on ? 'on' : ''} ${s.fixed ? 'fixed' : ''} ${state.activeId === s.id ? 'active' : ''} ${editing === s.id ? 'editing' : ''}" data-id="${s.id}">
       <input type="checkbox" data-act="toggle" ${s.on ? 'checked' : ''} ${s.fixed ? 'disabled title="고정된 장소는 항상 포함돼요"' : ''} aria-label="${esc(s.name)} 선택">
-      <div><span class="name" data-act="focus">${esc(s.name)}</span><span class="cat">${esc(s.cat)}</span></div>
+      <div><span class="name" data-act="focus">${esc(s.name)}</span><span class="cat">${esc(s.cat)}</span>${room.id && s.by ? `<span class="by">${esc(s.by)} 추천</span>` : ''}</div>
       <div class="metric">${metric}</div>
       ${s.memo ? `<div class="memo">${esc(s.memo)}</div>` : ''}
       <div class="actions">
@@ -765,6 +798,7 @@ function renderList() {
         <button class="small ghost" data-act="edit" title="수정">✎</button>
         <button class="small ghost" data-act="del" title="삭제">✕</button>
       </div>
+      ${room.id ? likesHtml(s) : ''}
       <div class="edit">
         <input type="text" data-f="name" value="${esc(s.name)}" placeholder="이름">
         <input type="text" data-f="cat" value="${esc(s.cat)}" placeholder="분류">
@@ -780,6 +814,7 @@ $('spotList').addEventListener('click', e => {
   if (act === 'toggle') { s.on = e.target.checked; saveSpots(); state.order = state.order.filter(id => spotById(id)?.on); renderList(); labelPinsByOrder(); drawPins(); }
   else if (act === 'focus') focusSpot(s.id);
   else if (act === 'fix') toggleFixed(s);
+  else if (act === 'like') toggleLike(s);
   else if (act === 'edit') { state.editingId = state.editingId === s.id ? null : s.id; renderList(); }
   else if (act === 'del') {
     if (!confirm(`'${s.name}'을(를) 목록에서 삭제할까요?`)) return;
@@ -993,11 +1028,12 @@ async function renderPlan() {
 
   state.lastPlan = { points, legs: res.legs, stops, back, estimated: res.estimated };
   renderTimetable(state.lastPlan);
+  $('finalBtn').style.display = '';
 }
 
-function renderTimetable(p) {
-  let t = toMin($('departTime').value);
-  const homeBy = toMin($('homeBy').value);
+function renderTimetable(p, box = 'timetable', dep = $('departTime').value, home = $('homeBy').value) {
+  let t = toMin(dep);
+  const homeBy = toMin(home);
   const rows = [], text = [`[영종도 당일치기 시간표] 출발 ${fmtClock(t)} · ${p.points[0].name}`];
   rows.push(`<tr><td class="t">${fmtClock(t)}</td><td><b>출발</b> · ${esc(p.points[0].name)}</td><td></td></tr>`);
   let stayTotal = 0;
@@ -1010,7 +1046,7 @@ function renderTimetable(p) {
     const isHome = p.back && i === p.legs.length - 1;
     if (isHome) {
       const late = t > homeBy;
-      rows.push(`<tr><td class="t ${late ? 'late' : ''}">${fmtClock(t)}</td><td><b>귀가</b> · ${esc(b.name)}${late ? ` <span class="late">(목표 ${$('homeBy').value}보다 ${Math.round(t - homeBy)}분 늦음)</span>` : ''}</td><td></td></tr>`);
+      rows.push(`<tr><td class="t ${late ? 'late' : ''}">${fmtClock(t)}</td><td><b>귀가</b> · ${esc(b.name)}${late ? ` <span class="late">(목표 ${home}보다 ${Math.round(t - homeBy)}분 늦음)</span>` : ''}</td><td></td></tr>`);
       text.push(`${fmtClock(t)} 귀가 · ${b.name}`);
     } else {
       const s = p.stops[i], arrive = t, leave = t + s.stay;
@@ -1026,11 +1062,11 @@ function renderTimetable(p) {
   const foot = `운전 ${fmtMin(driveTotal)} + 체류 ${fmtMin(stayTotal * 60)} = 총 ${fmtMin(driveTotal + stayTotal * 60)}`;
   text.push(foot);
   const lateWarn = p.back && t > homeBy ? `<div class="hint late">⚠️ 귀가 목표보다 늦어요. 체류시간을 줄이거나 스팟을 빼보세요.</div>` : '';
-  $('timetable').className = '';
-  $('timetable').innerHTML = `<table class="tt"><thead><tr><th style="width:70px">시각</th><th>일정</th><th style="width:60px"></th></tr></thead><tbody>${rows.join('')}</tbody></table>
+  $(box).className = '';
+  $(box).innerHTML = `<table class="tt"><thead><tr><th style="width:70px">시각</th><th>일정</th><th style="width:60px"></th></tr></thead><tbody>${rows.join('')}</tbody></table>
     <div class="hint">${foot}</div>${lateWarn}
     <div class="hint">※ 출발 시점 교통 기준 예상치예요. 주말 오전 영종대교·인천대교 방향, 오후 서울 방향 정체를 감안해 여유를 두세요.</div>`;
-  state.ttText = text.join('\n');
+  if (box === 'timetable') state.ttText = text.join('\n'); else state.finalText = text.join('\n').replace('시간표]', '최종 확정 시간표]');
 }
 $('copyBtn').onclick = async () => {
   if (!state.ttText) return toast('먼저 경로를 계산해주세요.');
@@ -1038,6 +1074,272 @@ $('copyBtn').onclick = async () => {
   catch { prompt('아래 내용을 복사하세요', state.ttText); }
 };
 $('printBtn').onclick = () => { showTab('tabPlan'); window.print(); };
+
+
+/* ================================================================
+   함께 정하기: 초대 링크(#room=...)를 아는 사람끼리 같은 목록을 본다
+   ================================================================ */
+const room = { id: (location.hash.match(/^#room=([A-Za-z0-9_-]{20,40})$/) || [])[1] || null, data: null, ready: false, mapReady: false, es: null, status: '' };
+if (!ROOM_DB) room.id = null;
+document.body.classList.toggle('inroom', !!room.id);
+window.addEventListener('hashchange', () => location.reload());
+const SHARED = ['name', 'cat', 'stay', 'on', 'fixed', 'lat', 'lng', 'memo', 'address', 'url', 'by', 'at'];
+const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const num = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v)) ? Math.min(hi, Math.max(lo, v)) : d;
+const okId = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
+const hhmm = (v, d) => /^\d\d:\d\d$/.test(v) ? v : d;
+// 다른 사람이 보낸 값은 형식을 확인한 것만 화면에 쓴다
+function cleanSpot(v) {
+  if (!v || typeof v !== 'object' || typeof v.lat !== 'number' || typeof v.lng !== 'number' || !str(v.name, 60)) return null;
+  return { name: str(v.name, 60), cat: str(v.cat, 20) || '기타', stay: num(v.stay, 0, 1440, 60), on: v.on === true, fixed: v.fixed === true,
+    lat: num(v.lat, 33, 39, 37.4), lng: num(v.lng, 124, 132, 126.5), memo: str(v.memo, 200), address: str(v.address, 120),
+    url: /^https?:\/\/place\.map\.kakao\.com\/\d+$/.test(v.url) ? v.url : '', by: str(v.by, 12), at: num(v.at, 0, 1e14, 0) };
+}
+const cleanPlace = (p) => (p && typeof p.lat === 'number' && typeof p.lng === 'number')
+  ? { name: str(p.name, 60) || '출발지', address: str(p.address, 120), lat: num(p.lat, 33, 39, 37.5), lng: num(p.lng, 124, 132, 127) } : null;
+const members = () => Object.entries(room.data?.meta?.members || {}).filter(([k, v]) => okId(k) && str(v, 12)).map(([k, v]) => [k, str(v, 12)]);
+const myKey = () => store.get('yj_me_' + room.id, null);
+const myName = () => (members().find(([k]) => k === myKey()) || [])[1] || '';
+
+async function send(patch) {
+  try {
+    const r = await fetch(`${ROOM_DB}/rooms/${room.id}.json`, { method: 'PATCH', body: JSON.stringify(patch) });
+    if (!r.ok) throw new Error(r.status);
+    return true;
+  } catch (e) {
+    toast('저장하지 못했어요. 인터넷 연결을 확인해주세요.', 4000);
+    connectRoom();                       // 저장소의 실제 내용으로 되돌림
+    return false;
+  }
+}
+function setPath(path, value) {
+  const ks = path.split('/').filter(Boolean);
+  if (!ks.length) { room.data = value; return; }
+  if (!room.data || typeof room.data !== 'object') room.data = {};
+  let o = room.data; const last = ks.pop();
+  for (const k of ks) o = (o[k] && typeof o[k] === 'object') ? o[k] : (o[k] = {});
+  if (value === null) delete o[last]; else o[last] = value;
+}
+function connectRoom() {
+  if (room.es) room.es.close();
+  const es = room.es = new EventSource(`${ROOM_DB}/rooms/${room.id}.json`);
+  const status = (s) => { if (room.status !== s) { room.status = s; renderRoomBox(); } };
+  es.onopen = () => status('');
+  es.onerror = () => status('연결이 끊겨 다시 연결하는 중이에요.');
+  es.addEventListener('put', e => { const m = JSON.parse(e.data); setPath(m.path, m.data); gotData(); });
+  es.addEventListener('patch', e => { const m = JSON.parse(e.data); for (const k in m.data) setPath(m.path + '/' + k, m.data[k]); gotData(); });
+  es.addEventListener('cancel', () => { es.close(); status('이 여행 방을 열 수 없어요. 초대 링크를 확인해주세요.'); });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && room.id && room.es && room.es.readyState === 2) connectRoom(); });
+function gotData() {
+  if (!room.data?.meta) { room.status = '여행 방을 찾지 못했어요. 초대 링크를 확인해주세요.'; renderRoomBox(); return; }
+  room.ready = true; room.status = '';
+  if (!myName()) askWho();
+  clearTimeout(room.timer); room.timer = setTimeout(applyRoom, 60);
+}
+
+/* 저장소 → 화면 */
+function applyRoom() {
+  if (!room.ready) return;
+  renderRoomBox(); renderFinal();
+  const a = document.activeElement;
+  if (a && $('spotList').contains(a) && a.matches('input:not([type=checkbox])')) { room.waiting = true; return; }  // 입력 중이면 끝난 뒤 반영
+  const first = !room.loaded, incoming = new Map();
+  Object.entries(room.data.spots || {}).forEach(([id, v]) => { const c = okId(id) && cleanSpot(v); if (c) incoming.set(id, c); });
+  state.spots = state.spots.filter(s => incoming.has(s.id));
+  const fresh = [];
+  [...incoming].sort((x, y) => x[1].at - y[1].at).forEach(([id, c]) => {
+    const s = state.spots.find(x => x.id === id);
+    if (s) Object.assign(s, c); else { const n = { id, refined: true, ...c }; state.spots.push(n); fresh.push(n); }
+  });
+  state.order = state.order.filter(id => incoming.get(id)?.on);
+  const others = fresh.filter(s => s.by && s.by !== myName());
+  if (!first && others.length) toast(`${others[0].by} 님이 '${others[0].name}'${others.length > 1 ? ` 외 ${others.length - 1}곳` : ''}을(를) 추천했어요.`);
+  room.loaded = true;
+  renderList();
+  if (!room.mapReady) return;
+  drawPins();
+  const set = room.data.settings || {}, o = cleanPlace(set.origin);
+  [['departTime', set.depart], ['homeBy', set.homeBy]].forEach(([id, v]) => { if (hhmm(v, '') && $(id).value !== v) $(id).value = v; });
+  if (typeof set.back === 'boolean') $('returnHome').checked = set.back;
+  updateOriginSummary();
+  if (o && (!state.origin || o.lat !== state.origin.lat || o.lng !== state.origin.lng || o.name !== state.origin.name)) {
+    $('originInput').value = o.name; setOrigin(o);
+  } else if (state.origin) {
+    state.spots.filter(s => !s.route).forEach(s => directions(state.origin, s).then(r => { s.route = r; applyMetrics(); }));
+  }
+}
+function applyMetrics() { clearTimeout(room.mt); room.mt = setTimeout(() => { if (!$('spotList').contains(document.activeElement)) renderList(); }, 150); }
+$('spotList').addEventListener('focusout', () => { if (room.waiting) { room.waiting = false; setTimeout(applyRoom, 50); } });
+
+/* 화면 → 저장소: 바뀐 값만 보낸다 */
+function pushSpots() {
+  if (!room.ready || !room.loaded) return;
+  const was = room.data.spots || {}, patch = {};
+  state.spots.forEach(s => {
+    if (!was[s.id]) { s.by = myName(); s.at = Date.now(); }
+    SHARED.forEach(k => {
+      let v = s[k]; if (v === undefined) v = null;
+      if (k === 'fixed' || k === 'on') v = !!v;
+      const old = was[s.id]?.[k] ?? null;
+      if (v !== old && !(v === '' && old === null) && !(v === false && old === null)) patch[`spots/${s.id}/${k}`] = v;
+    });
+  });
+  Object.keys(was).forEach(id => {
+    if (!state.spots.some(s => s.id === id)) { patch[`spots/${id}`] = null; patch[`likes/${id}`] = null; }
+  });
+  if (!Object.keys(patch).length) return;
+  for (const k in patch) setPath(k, patch[k]);
+  send(patch);
+}
+function settingsNow() {
+  const o = state.origin;
+  return { origin: o ? { name: o.name, address: o.address || '', lat: o.lat, lng: o.lng } : null, depart: $('departTime').value, homeBy: $('homeBy').value, back: $('returnHome').checked };
+}
+function pushSettings() {
+  if (!room.ready || !room.loaded) return;
+  const now = settingsNow(), was = room.data.settings || {}, patch = {};
+  const oldO = cleanPlace(was.origin);
+  if (now.origin && (!oldO || ['name', 'lat', 'lng'].some(k => oldO[k] !== now.origin[k]))) patch['settings/origin'] = now.origin;
+  ['depart', 'homeBy', 'back'].forEach(k => { if (now[k] !== '' && now[k] !== was[k]) patch['settings/' + k] = now[k]; });
+  if (!Object.keys(patch).length) return;
+  for (const k in patch) setPath(k, patch[k]);
+  send(patch);
+}
+['departTime', 'homeBy', 'returnHome'].forEach(id => $(id).addEventListener('change', () => { if (room.id) pushSettings(); }));
+
+/* 좋아요 */
+const likers = (s) => { const l = room.data?.likes?.[s.id] || {}; return members().filter(([k]) => l[k] === true); };
+function likesHtml(s) {
+  const l = likers(s), mine = l.some(([k]) => k === myKey());
+  return `<div class="likes"><button class="small likebtn ${mine ? 'on' : ''}" data-act="like" aria-pressed="${mine}">${mine ? '♥' : '♡'} 좋아요 ${l.length || ''}</button><span>${l.map(([, n]) => esc(n)).join(', ')}</span></div>`;
+}
+function toggleLike(s) {
+  if (!myName()) return askWho();
+  const path = `likes/${s.id}/${myKey()}`, v = likers(s).some(([k]) => k === myKey()) ? null : true;
+  setPath(path, v); renderList(); send({ [path]: v });
+}
+$('likeSortBtn').onclick = () => { state.spots.sort((a, b) => likers(b).length - likers(a).length); renderList(); };
+
+/* 이름 고르기 */
+function askWho() {
+  $('whoBtns').innerHTML = members().map(([k, n]) => `<button data-k="${k}">${esc(n)}</button>`).join('');
+  $('who').classList.remove('hidden');
+}
+function iAm(k) { store.set('yj_me_' + room.id, k); store.set('yj_last_room', room.id); $('who').classList.add('hidden'); renderRoomBox(); renderList(); }
+$('whoBtns').onclick = (e) => { const k = e.target.dataset.k; if (k) iAm(k); };
+$('whoAdd').onclick = () => {
+  const n = $('whoNew').value.trim().slice(0, 12); if (!n) return;
+  const had = members().find(([, v]) => v === n);
+  if (had) return iAm(had[0]);
+  if (members().length >= 12) return toast('한 방에는 12명까지 참여할 수 있어요.');
+  const k = 'm' + uid(); setPath(`meta/members/${k}`, n); send({ [`meta/members/${k}`]: n }); iAm(k);
+};
+
+/* 방 만들기 / 안내 */
+function renderRoomBox() {
+  $('roomSec').style.display = ROOM_DB ? '' : 'none';
+  if (!ROOM_DB) return;
+  if (room.id) {
+    const f = room.data?.final;
+    $('roomBox').innerHTML = room.ready
+      ? `<div>나는 <b class="recname">${esc(myName() || '?')}</b> · 함께: ${members().map(([, n]) => esc(n)).join(', ')}</div>
+         ${room.status ? `<div class="hint late">${esc(room.status)}</div>` : ''}
+         <div class="roombar"><button class="primary" data-r="invite">초대 링크 복사</button><button data-r="who">이름 바꾸기</button><button data-r="leave">나가기</button></div>
+         ${f ? '<div class="roombar"><button data-r="final" style="flex:1;border-color:var(--ok);color:var(--ok);font-weight:600">최종 확정 경로 보기</button></div>' : ''}`
+      : `<div class="hint">${esc(room.status || '여행 방을 여는 중…')}</div><div class="roombar"><button data-r="leave">혼자 쓰기로 돌아가기</button></div>`;
+    return;
+  }
+  const last = store.get('yj_last_room', null);
+  $('roomBox').innerHTML = `<div class="hint" style="margin-top:0">여행 방을 만들면 함께 장소를 추천하고, 좋아요를 눌러 최종 경로를 정할 수 있어요.</div>
+    <div class="row" style="margin-top:8px"><input type="text" id="newMembers" maxlength="120" placeholder="함께 갈 사람 이름 (쉼표로 구분)"><button class="primary" data-r="create">방 만들기</button></div>
+    ${last ? '<div class="roombar"><button data-r="last">지난번 여행 방 열기</button></div>' : ''}`;
+}
+const inviteUrl = (id) => `${location.origin}${location.pathname}#room=${id}`;
+$('roomBox').addEventListener('click', async e => {
+  const act = e.target.dataset.r; if (!act) return;
+  if (act === 'who') askWho();
+  else if (act === 'final') showTab('tabPlan');
+  else if (act === 'last') location.hash = 'room=' + store.get('yj_last_room', '');
+  else if (act === 'leave') { store.del('yj_last_room_open'); location.href = location.pathname; }
+  else if (act === 'invite') {
+    const u = inviteUrl(room.id);
+    try { await navigator.clipboard.writeText(u); toast('초대 링크를 복사했어요. 함께 갈 사람에게만 보내세요.', 4000); } catch { prompt('초대 링크를 복사하세요', u); }
+  } else if (act === 'create') createRoom(e.target);
+});
+async function createRoom(btn) {
+  const names = [...new Set($('newMembers').value.split(/[,，、\s]+/).map(n => n.trim().slice(0, 12)).filter(Boolean))].slice(0, 12);
+  if (names.length < 2) return toast('이름을 두 명 이상 적어주세요. 예: 가람, 나래');
+  if (!state.origin) return toast('지도를 불러온 뒤 다시 눌러주세요.');
+  btn.disabled = true;
+  const id = [...crypto.getRandomValues(new Uint8Array(24))].map(b => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'[b % 55]).join('');
+  const now = Date.now(), spots = {}, mem = {};
+  names.forEach((n, i) => { mem['m' + i] = n; });
+  state.spots.forEach((s, i) => {
+    spots[s.id] = { name: s.name, cat: s.cat, stay: s.stay, on: !!s.on, fixed: !!s.fixed, lat: s.lat, lng: s.lng, memo: s.memo || '', address: s.address || '', url: s.url || '', by: '', at: now + i };
+  });
+  room.id = id;
+  const ok = await send({ meta: { createdAt: now, members: mem }, spots, settings: settingsNow() });
+  if (!ok) { if (room.es) room.es.close(); room.id = null; btn.disabled = false; return; }
+  location.hash = 'room=' + id;          // 새로고침되며 방이 열림
+}
+
+/* 최종 확정 */
+function packPath(roads) {
+  const pts = []; (roads || []).forEach(r => { for (let i = 0; i < r.vertexes.length; i += 2) pts.push([r.vertexes[i], r.vertexes[i + 1]]); });
+  const step = Math.max(1, Math.ceil(pts.length / 400));
+  return pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(p => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';');
+}
+$('finalBtn').onclick = async () => {
+  const p = state.lastPlan; if (!p || !room.ready) return;
+  if (!myName()) return askWho();
+  const est = p.estimated || p.legs.some(l => l.estimated);
+  if (est && !confirm('지금은 이동시간이 추정치예요. 실제 도로 시간으로 확정하려면 REST API 키를 넣은 휴대폰에서 눌러주세요. 그래도 확정할까요?')) return;
+  if (room.data.final && !confirm('이미 확정된 경로가 있어요. 이 경로로 바꿀까요?')) return;
+  const final = {
+    by: myName(), at: Date.now(), depart: $('departTime').value, homeBy: $('homeBy').value, back: p.back, estimated: !!est,
+    points: p.points.map(x => ({ name: x.name, lat: x.lat, lng: x.lng })),
+    stops: p.stops.map(s => ({ id: s.id, name: s.name, cat: s.cat, stay: s.stay, memo: s.memo || '' })),
+    legs: p.legs.map(l => ({ distance: l.distance, duration: l.duration, path: packPath(l.roads) }))
+  };
+  setPath('final', final);
+  if (await send({ final })) { toast('최종 경로를 확정했어요. 모두에게 보여요.'); renderRoomBox(); renderFinal(); showTab('tabPlan'); }
+};
+function cleanFinal() {
+  const f = room.data?.final; if (!f || !Array.isArray(f.points) || !Array.isArray(f.legs) || !Array.isArray(f.stops)) return null;
+  const points = f.points.map(cleanPlace), legs = f.legs.map(l => ({ distance: num(l?.distance, 0, 1e7, 0), duration: num(l?.duration, 0, 1e6, 0), path: str(l?.path, 12000) }));
+  const stops = f.stops.map(s => ({ id: okId(s?.id) ? s.id : '', name: str(s?.name, 60), cat: str(s?.cat, 20), stay: num(s?.stay, 0, 1440, 0), memo: str(s?.memo, 200) }));
+  const back = f.back === true;
+  if (points.some(p => !p) || legs.length !== points.length - 1 || stops.length !== legs.length - (back ? 1 : 0)) return null;
+  return { points, legs, stops, back, estimated: f.estimated === true, by: str(f.by, 12), at: num(f.at, 0, 1e14, 0), depart: hhmm(f.depart, '09:00'), homeBy: hhmm(f.homeBy, '20:00') };
+}
+function renderFinal() {
+  const f = cleanFinal(); $('finalSec').style.display = f ? '' : 'none'; if (!f) return;
+  const d = new Date(f.at), ids = new Set(f.stops.map(s => s.id)), on = Object.entries(room.data.spots || {}).filter(([, s]) => s?.on === true).map(([id]) => id);
+  const changed = on.length !== ids.size || on.some(id => !ids.has(id));
+  $('finalBox').innerHTML = `<div class="head">최종 확정 경로</div>
+    <div class="hint" style="margin-top:2px">${esc(f.by)} 님이 ${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}에 확정</div>
+    ${changed ? '<div class="hint late">확정한 뒤 고른 장소가 바뀌었어요. 바꾼 내용을 넣으려면 다시 확정해주세요.</div>' : ''}
+    <div class="roombar noprint"><button data-fa="map" class="primary">지도에서 보기</button><button data-fa="copy">텍스트 복사</button><button data-fa="cancel">확정 취소</button></div>
+    <div id="finalTable"></div>`;
+  renderTimetable(f, 'finalTable', f.depart, f.homeBy);
+}
+$('finalBox').addEventListener('click', async e => {
+  const act = e.target.dataset.fa, f = cleanFinal(); if (!act || !f) return;
+  if (act === 'copy') { try { await navigator.clipboard.writeText(state.finalText); toast('최종 시간표를 복사했어요.'); } catch { prompt('아래 내용을 복사하세요', state.finalText); } }
+  else if (act === 'cancel') { if (confirm('최종 확정을 취소할까요? 모두의 화면에서 사라져요.')) { setPath('final', null); renderFinal(); renderRoomBox(); send({ final: null }); } }
+  else if (act === 'map' && state.map) {
+    clearLines(); clearResultPins(); const all = [];
+    f.legs.forEach((l, i) => {
+      const path = l.path.split(';').map(x => x.split(',').map(Number)).filter(x => x.length === 2 && x.every(isFinite)).map(x => new kakao.maps.LatLng(x[1], x[0]));
+      const color = LEG_COLORS[i % LEG_COLORS.length];
+      if (path.length > 1) { const line = new kakao.maps.Polyline({ path, strokeWeight: 6, strokeColor: color, strokeOpacity: 0.85 }); line.setMap(state.map); state.lines.push(line); all.push(...path); }
+      else all.push(...drawStraight(f.points[i], f.points[i + 1], color));
+    });
+    state.order = f.stops.map(s => s.id).filter(id => spotById(id)); drawPins();
+    if (isMobile()) { setView('map'); fitMap('spots'); } else fitTo(all);
+  }
+});
 
 /* ---------- 시작 ---------- */
 async function init() {
@@ -1049,12 +1351,16 @@ async function init() {
   await refineDefaultSpots();
   drawPins(); renderList();
   const savedOrigin = store.get('yj_origin', null);
-  if (savedOrigin) { $('originInput').value = savedOrigin.name; setOrigin(savedOrigin); }
+  room.mapReady = true;
+  if (room.id) applyRoom();
+  else if (savedOrigin) { $('originInput').value = savedOrigin.name; setOrigin(savedOrigin); }
   else { $('originInput').value = DEFAULT_ORIGIN; searchOrigin(); }
 }
 loadSpots();
 renderList();
 updateModeLabel();
+renderRoomBox();
+if (room.id) connectRoom();
 loadSdk();
 </script>
 </body>
