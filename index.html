@@ -519,64 +519,64 @@ const REC = {
   walk: { label: '둘레길·산책 장소', words: ['둘레길', '산책로', '해안산책로', '누리길', '탐방로', '공원'], main: /도보여행/, sub: /^여행 > (공원|관광,명소 > (숲|자연휴양림|섬|산|전망대))/ }
 };
 const ISLAND_EAST = 126.594;   // 이보다 동쪽은 바다 건너 인천 시내
-const fixedSpot = () => state.spots.find(s => s.fixed);
+const fixedSpots = () => state.spots.filter(s => s.fixed);
 function renderRecBase() {
-  const f = fixedSpot();
-  $('recBase').innerHTML = f
-    ? `<span class="recname">${esc(f.name)}</span> 주변에서 찾아요.`
-    : '<div class="hint" style="margin-top:0">아래 내 스팟에서 <b>고정</b>을 누르면 그 주변의 해변과 둘레길을 추천해요.</div>';
-  $('recControls').style.display = f ? '' : 'none';
+  const fs = fixedSpots();
+  $('recBase').innerHTML = fs.length
+    ? `<span class="recname">${fs.map(f => esc(f.name)).join(', ')}</span> 주변에서 찾아요.`
+    : '<div class="hint" style="margin-top:0">아래 내 스팟에서 <b>고정</b>을 누르면 그 주변의 해변과 둘레길을 추천해요. 여러 곳을 고정할 수 있어요.</div>';
+  $('recControls').style.display = fs.length ? '' : 'none';
 }
 function clearRecs() {
-  state.recs = []; state.recKind = null; $('recs').innerHTML = '';
+  state.recRun = (state.recRun || 0) + 1; state.recs = []; state.recKind = null; $('recs').innerHTML = '';
   document.querySelectorAll('[data-rec]').forEach(b => b.classList.remove('primary'));
 }
 async function recommend(kind) {
-  const f = fixedSpot(); if (!f || !state.places) return;
+  const fs = fixedSpots(); if (!fs.length || !state.places) return;
+  const run = state.recRun = (state.recRun || 0) + 1;
   const R = REC[kind], radius = +$('recRadius').value;
   state.recKind = kind;
   document.querySelectorAll('[data-rec]').forEach(b => b.classList.toggle('primary', b.dataset.rec === kind));
   $('recs').innerHTML = '<div class="hint">찾는 중…</div>';
-  const opts = { location: new kakao.maps.LatLng(f.lat, f.lng), radius, sort: kakao.maps.services.SortBy.DISTANCE };
-  const lists = await Promise.all(R.words.map(w => keywordSearch(w, opts)));
-  if (state.recKind !== kind || fixedSpot() !== f) return;   // 그사이 다른 추천을 눌렀으면 무시
+  const lists = await Promise.all(fs.flatMap(f => R.words.map(w => keywordSearch(w,
+    { location: new kakao.maps.LatLng(f.lat, f.lng), radius, sort: kakao.maps.services.SortBy.DISTANCE }))));
+  if (state.recRun !== run) return;                           // 그사이 다른 추천을 눌렀으면 무시
   const seen = new Set(), found = [];
   lists.flat().forEach(r => {
     const isMain = R.main.test(r.category_name), isSub = R.sub && R.sub.test(r.category_name);
     if (seen.has(r.id) || !(isMain || isSub)) return;
     if (/근린공원|어린이공원/.test(r.category_name) || /예정$/.test(r.place_name)) return;
-    if (f.lng < ISLAND_EAST && +r.x > ISLAND_EAST) return;
-    const d = haversine(f, { lat: +r.y, lng: +r.x });
-    if (d < 250 || d > radius) return;                        // 고정 스팟 자신은 제외
-    seen.add(r.id); found.push({ ...r, d, isMain });
+    // 가장 가까운 고정 스팟을 기준으로 거리 계산
+    const near = fs.map(f => ({ f, d: haversine(f, { lat: +r.y, lng: +r.x }) })).sort((a, b) => a.d - b.d)[0];
+    if (near.f.lng < ISLAND_EAST && +r.x > ISLAND_EAST) return;
+    if (near.d < 250 || near.d > radius) return;              // 고정 스팟 자신은 제외
+    seen.add(r.id); found.push({ ...r, d: near.d, from: near.f.name, isMain });
   });
   found.sort((a, b) => (b.isMain - a.isMain) || (a.d - b.d));
-  state.recs = found.slice(0, 10);
+  state.recs = found.slice(0, fs.length > 1 ? 20 : 10);
   clearResultPins();
   if (!state.recs.length) { $('recs').innerHTML = `<div class="hint">${R.label}을(를) 찾지 못했어요. 범위를 넓혀 보세요.</div>`; return; }
   $('recs').innerHTML = state.recs.map((r, i) => {
     const exists = state.spots.some(s => haversine(s, { lat: +r.y, lng: +r.x }) < 30);
     return `<div class="result" data-i="${i}">
-      <div class="grow" data-act="peek"><b>${esc(r.place_name)}</b><span>${fmtKm(r.d)} · ${esc(r.category_name.split(' > ').pop())}</span></div>
+      <div class="grow" data-act="peek"><b>${esc(r.place_name)}</b><span>${fs.length > 1 ? esc(r.from) + '에서 ' : ''}${fmtKm(r.d)} · ${esc(r.category_name.split(' > ').pop())}</span></div>
       <a href="${esc(r.place_url)}" target="_blank" rel="noopener" style="color:var(--sea);text-decoration:none;white-space:nowrap">정보 ↗</a>
       <button class="small ${exists ? '' : 'primary'}" data-act="add" ${exists ? 'disabled' : ''}>${exists ? '추가됨' : '+ 추가'}</button></div>`;
   }).join('') + '<div class="hint">거리는 직선거리예요. 이름을 누르면 지도에서 볼 수 있어요.</div>';
-  const pts = [new kakao.maps.LatLng(f.lat, f.lng)];
+  const pts = fs.map(f => new kakao.maps.LatLng(f.lat, f.lng));
   state.recs.forEach(r => { const ll = new kakao.maps.LatLng(+r.y, +r.x); pts.push(ll); state.resultPins.push(makePin(r.place_name, 'result', null, ll)); });
   fitTo(pts);
 }
 document.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => recommend(b.dataset.rec));
 $('recRadius').addEventListener('change', () => { if (state.recKind) recommend(state.recKind); });
 function toggleFixed(s) {
-  const on = !s.fixed;
-  state.spots.forEach(x => { x.fixed = false; });
-  s.fixed = on; if (on) s.on = true;
+  const kind = state.recKind || 'beach';
+  s.fixed = !s.fixed; if (s.fixed) s.on = true;
   saveSpots(); clearRecs(); clearResultPins(); drawPins(); renderList();
-  if (on) {
-    toast(`'${s.name}' 을(를) 고정했어요.`);
-    recommend('beach');
-    $('recBase').scrollIntoView({ block: 'center' });
-  }
+  const n = fixedSpots().length;
+  toast(s.fixed ? `'${s.name}' 고정 (모두 ${n}곳)` : `'${s.name}' 고정을 풀었어요.`);
+  if (n) recommend(kind);
+  if (s.fixed && n === 1) $('recBase').scrollIntoView({ block: 'center' });
 }
 function guessCat(r) {
   const g = r.category_group_code, n = r.category_name || '';
