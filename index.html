@@ -114,10 +114,91 @@
   .card ol { font-size: 13px; color: var(--sub); padding-left: 18px; line-height: 1.7; margin: 8px 0; }
   .card code { background: #f2f1ec; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 
-  @media (max-width: 760px) {
-    .app { flex-direction: column-reverse; height: auto; }
-    #map { height: 42vh; flex: none; position: sticky; top: 0; z-index: 5; }
-    aside { width: 100%; min-width: 0; border-right: 0; }
+  /* ---------- 고정 스팟 주변 추천 ---------- */
+  .spot.fixed { border: 2px solid var(--sea); }
+  .fixbtn.on { background: var(--sea); color: #fff; border-color: var(--sea); font-weight: 600; }
+  .fixbtn.on:hover:not(:disabled) { background: #0c5f79; }
+  .recbar { display: flex; gap: 6px; margin-top: 8px; }
+  .recbar button { flex: 1; }
+  .recname { font-weight: 700; color: var(--sea); }
+
+  /* ---------- 휴대폰 화면 ---------- */
+  .m-only, .mnav, .mapfit { display: none; }
+  @media screen and (max-width: 760px) {
+    .app { display: block; height: auto; }
+    aside { display: block; width: 100%; min-width: 0; border-right: 0; overflow: visible; padding-bottom: 150px; }
+    #map { position: fixed !important; top: 0; left: 0; right: 0; bottom: 64px; height: auto; min-height: 0; z-index: 5; visibility: hidden; }
+    body.mapview #map { visibility: visible; }
+    body.mapview aside { visibility: hidden; height: calc(100vh - 64px); overflow: hidden; padding: 0; }
+    .tabs, header p { display: none; }
+    header { padding: 16px 16px 8px; }
+    header h1 { font-size: 21px; }
+    section { padding: 14px 16px; }
+    h2 { font-size: 16px; color: var(--ink); margin-bottom: 10px; }
+
+    .m-only { display: flex; width: 100%; justify-content: space-between; align-items: center; min-height: 48px; font-size: 16px; font-weight: 600; text-align: left; }
+    .m-only em { font-style: normal; font-weight: 500; color: var(--sea); font-size: 15px; }
+    .origin-sec > h2 { display: none; }
+    .origin-sec:not(.open) > .row, .origin-sec:not(.open) > .grid2, .origin-sec:not(.open) > label { display: none !important; }
+    .origin-sec.open > .row { margin-top: 12px; }
+    .origin-info { font-size: 15px; margin-top: 8px; }
+    .origin-sec > label, #tabSpots label { font-size: 15px !important; }
+
+    button { font-size: 15px; min-height: 44px; }
+    button.small { font-size: 14px; min-height: 40px; min-width: 40px; padding: 6px 10px; }
+    input[type=text], input[type=time], select { font-size: 16px; min-height: 46px; width: 100%; }
+    .row input[type=text], .recbar select { width: auto; }
+    input[type=number] { font-size: 16px; width: 70px; min-height: 40px; }
+    input[type=checkbox] { width: 20px; height: 20px; vertical-align: -4px; }
+    .grid2 label { font-size: 14px; }
+    .hint { font-size: 14px; }
+
+    .results { max-height: none; }
+    .result { font-size: 15px; padding: 10px 0; }
+    .result .grow b { font-size: 16px; }
+    .result .grow span { font-size: 14px; }
+
+    .spot { grid-template-columns: 30px 1fr auto; padding: 14px 12px; margin-bottom: 10px; gap: 6px 8px; }
+    .spot > input[type=checkbox] { width: 24px; height: 24px; margin-top: 1px; }
+    .spot .name { font-size: 18px; }
+    .cat { font-size: 13px; }
+    .spot .metric b { font-size: 16px; }
+    .spot .metric span, .spot .memo, .spot .actions { font-size: 14px; }
+    .spot .memo, .spot .actions { grid-column: 1 / 4; }
+    .spot .edit input { font-size: 16px; }
+    .spot .actions { gap: 4px; flex-wrap: nowrap; white-space: nowrap; }
+    .spot .actions input[type=number] { width: 54px; }
+    .spot .actions button.ghost { min-width: 34px; padding: 6px 4px; }
+    .est, .spot .metric .est { font-size: 12px; }
+
+    #planBtn { position: fixed; left: 12px; bottom: 74px; width: calc(100% - 24px) !important; margin: 0 !important; min-height: 52px; font-size: 17px; z-index: 20; box-shadow: 0 4px 14px rgba(0,0,0,.22); opacity: 1; }
+    #planBtn:disabled { background: #c9c5bc; border-color: #c9c5bc; }
+
+    .summary { font-size: 15px; }
+    .summary b { font-size: 18px; }
+    .summary div { font-size: 14px !important; }
+    .order li { font-size: 17px; padding: 8px 0; }
+    .num { width: 26px; height: 26px; font-size: 14px; }
+    table.tt { font-size: 17px; }
+    table.tt thead { display: none; }
+    table.tt td { padding: 12px 4px; }
+    table.tt td.t { font-size: 18px; width: 72px; }
+    table.tt td.t span { font-size: 14px !important; }
+    table.tt td div { font-size: 14px !important; margin-top: 4px !important; }
+    table.tt tr.drive td { font-size: 15px; }
+    table.tt tr.drive a { display: inline-block; padding: 6px 0; font-weight: 600; white-space: nowrap; }
+    footer { font-size: 14px; }
+
+    .mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #fff; border-top: 1px solid var(--line); z-index: 30; }
+    .mnav button { flex: 1; border: 0; border-radius: 0; background: transparent; font-size: 16px; color: var(--sub); border-top: 3px solid transparent; }
+    .mnav button.on { color: var(--sea); font-weight: 700; border-top-color: var(--sea); }
+    body.mapview .mapfit { display: flex; gap: 8px; position: fixed; left: 12px; top: 12px; z-index: 20; }
+    .mapfit button { box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+    .pin { font-size: 13px; padding: 3px 8px; }
+    .pin.off { font-size: 0; width: 14px; height: 14px; padding: 0; border-radius: 50%; opacity: .8; margin-bottom: 0; }
+    .pin.off::after { display: none; }
+    .cat { white-space: nowrap; }
+    .toast { bottom: 140px; font-size: 15px; width: max-content; }
   }
   @media print {
     #map, .tabs, .noprint, footer, header p, .toast, .overlay { display: none !important; }
@@ -158,7 +239,8 @@
       <p>스팟을 고르면 실제 도로 기준 최적 순서와 시간표를 자동으로 만들어요.</p>
     </header>
 
-    <section class="noprint">
+    <section class="noprint origin-sec">
+      <button class="m-only" id="originToggle" aria-expanded="false"><span id="originSummary"></span><em>변경</em></button>
       <h2>출발 설정</h2>
       <div class="row">
         <input type="text" id="originInput" placeholder="출발지 (장소명·주소)">
@@ -193,6 +275,22 @@
 
     <div class="tab on" id="tabSpots">
       <section>
+        <h2>고정 스팟 주변 추천</h2>
+        <div id="recBase"></div>
+        <div id="recControls" style="display:none">
+          <div class="recbar">
+            <button data-rec="beach">해변</button>
+            <button data-rec="walk">둘레길·산책</button>
+            <select id="recRadius" aria-label="추천 범위">
+              <option value="3000">3km 안</option>
+              <option value="5000" selected>5km 안</option>
+              <option value="10000">10km 안</option>
+            </select>
+          </div>
+          <div class="results" id="recs"></div>
+        </div>
+      </section>
+      <section>
         <h2>스팟 검색해서 추가</h2>
         <div class="row">
           <input type="text" id="searchInput" placeholder="예: 칼국수, 카페, 실미도, 예단포">
@@ -210,7 +308,7 @@
         </h2>
         <div id="spotList"></div>
         <div class="hint">체크 = 오늘 갈 곳. 이름을 누르면 출발지에서의 경로가 지도에 보여요. ✎로 이름·분류·메모 수정, ✕로 삭제.</div>
-        <button class="accent" id="planBtn" style="width:100%; margin-top:10px; padding:11px">체크한 스팟으로 최적 경로·시간표 만들기 →</button>
+        <button class="accent" id="planBtn" style="width:100%; margin-top:10px; padding:11px">고른 장소로 시간표 만들기 →</button>
       </section>
     </div>
 
@@ -241,6 +339,15 @@
     </footer>
   </aside>
   <main id="map"></main>
+  <div class="mapfit noprint">
+    <button data-fit="spots">고른 장소</button>
+    <button data-fit="all">전체 경로</button>
+  </div>
+  <nav class="mnav noprint">
+    <button class="on" data-view="tabSpots">장소</button>
+    <button data-view="tabPlan">시간표</button>
+    <button data-view="map">지도</button>
+  </nav>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -387,9 +494,9 @@ async function doSearch() {
 function clearResultPins() { state.resultPins.forEach(p => p.setMap(null)); state.resultPins = []; }
 $('searchBtn').onclick = doSearch;
 $('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
-$('results').addEventListener('click', e => {
+function onPlaceClick(e, list) {
   const row = e.target.closest('.result'); if (!row) return;
-  const r = state.lastResults[+row.dataset.i];
+  const r = list[+row.dataset.i];
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'add') {
     const cat = guessCat(r);
@@ -402,7 +509,75 @@ $('results').addEventListener('click', e => {
   } else if (act === 'peek') {
     state.map.setLevel(4); state.map.panTo(new kakao.maps.LatLng(+r.y, +r.x));
   }
-});
+}
+$('results').addEventListener('click', e => onPlaceClick(e, state.lastResults));
+$('recs').addEventListener('click', e => onPlaceClick(e, state.recs));
+
+/* ---------- 고정 스팟 주변 추천 ---------- */
+const REC = {
+  beach: { label: '해변', words: ['해수욕장', '해변'], main: /해수욕장,해변/, sub: null },
+  walk: { label: '둘레길·산책 장소', words: ['둘레길', '산책로', '해안산책로', '누리길', '탐방로', '공원'], main: /도보여행/, sub: /^여행 > (공원|관광,명소 > (숲|자연휴양림|섬|산|전망대))/ }
+};
+const ISLAND_EAST = 126.594;   // 이보다 동쪽은 바다 건너 인천 시내
+const fixedSpot = () => state.spots.find(s => s.fixed);
+function renderRecBase() {
+  const f = fixedSpot();
+  $('recBase').innerHTML = f
+    ? `<span class="recname">${esc(f.name)}</span> 주변에서 찾아요.`
+    : '<div class="hint" style="margin-top:0">아래 내 스팟에서 <b>고정</b>을 누르면 그 주변의 해변과 둘레길을 추천해요.</div>';
+  $('recControls').style.display = f ? '' : 'none';
+}
+function clearRecs() {
+  state.recs = []; state.recKind = null; $('recs').innerHTML = '';
+  document.querySelectorAll('[data-rec]').forEach(b => b.classList.remove('primary'));
+}
+async function recommend(kind) {
+  const f = fixedSpot(); if (!f || !state.places) return;
+  const R = REC[kind], radius = +$('recRadius').value;
+  state.recKind = kind;
+  document.querySelectorAll('[data-rec]').forEach(b => b.classList.toggle('primary', b.dataset.rec === kind));
+  $('recs').innerHTML = '<div class="hint">찾는 중…</div>';
+  const opts = { location: new kakao.maps.LatLng(f.lat, f.lng), radius, sort: kakao.maps.services.SortBy.DISTANCE };
+  const lists = await Promise.all(R.words.map(w => keywordSearch(w, opts)));
+  if (state.recKind !== kind || fixedSpot() !== f) return;   // 그사이 다른 추천을 눌렀으면 무시
+  const seen = new Set(), found = [];
+  lists.flat().forEach(r => {
+    const isMain = R.main.test(r.category_name), isSub = R.sub && R.sub.test(r.category_name);
+    if (seen.has(r.id) || !(isMain || isSub)) return;
+    if (/근린공원|어린이공원/.test(r.category_name) || /예정$/.test(r.place_name)) return;
+    if (f.lng < ISLAND_EAST && +r.x > ISLAND_EAST) return;
+    const d = haversine(f, { lat: +r.y, lng: +r.x });
+    if (d < 250 || d > radius) return;                        // 고정 스팟 자신은 제외
+    seen.add(r.id); found.push({ ...r, d, isMain });
+  });
+  found.sort((a, b) => (b.isMain - a.isMain) || (a.d - b.d));
+  state.recs = found.slice(0, 10);
+  clearResultPins();
+  if (!state.recs.length) { $('recs').innerHTML = `<div class="hint">${R.label}을(를) 찾지 못했어요. 범위를 넓혀 보세요.</div>`; return; }
+  $('recs').innerHTML = state.recs.map((r, i) => {
+    const exists = state.spots.some(s => haversine(s, { lat: +r.y, lng: +r.x }) < 30);
+    return `<div class="result" data-i="${i}">
+      <div class="grow" data-act="peek"><b>${esc(r.place_name)}</b><span>${fmtKm(r.d)} · ${esc(r.category_name.split(' > ').pop())}</span></div>
+      <a href="${esc(r.place_url)}" target="_blank" rel="noopener" style="color:var(--sea);text-decoration:none;white-space:nowrap">정보 ↗</a>
+      <button class="small ${exists ? '' : 'primary'}" data-act="add" ${exists ? 'disabled' : ''}>${exists ? '추가됨' : '+ 추가'}</button></div>`;
+  }).join('') + '<div class="hint">거리는 직선거리예요. 이름을 누르면 지도에서 볼 수 있어요.</div>';
+  const pts = [new kakao.maps.LatLng(f.lat, f.lng)];
+  state.recs.forEach(r => { const ll = new kakao.maps.LatLng(+r.y, +r.x); pts.push(ll); state.resultPins.push(makePin(r.place_name, 'result', null, ll)); });
+  fitTo(pts);
+}
+document.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => recommend(b.dataset.rec));
+$('recRadius').addEventListener('change', () => { if (state.recKind) recommend(state.recKind); });
+function toggleFixed(s) {
+  const on = !s.fixed;
+  state.spots.forEach(x => { x.fixed = false; });
+  s.fixed = on; if (on) s.on = true;
+  saveSpots(); clearRecs(); clearResultPins(); drawPins(); renderList();
+  if (on) {
+    toast(`'${s.name}' 을(를) 고정했어요.`);
+    recommend('beach');
+    $('recBase').scrollIntoView({ block: 'center' });
+  }
+}
 function guessCat(r) {
   const g = r.category_group_code, n = r.category_name || '';
   if (g === 'FD6') return '식당';
@@ -573,11 +748,12 @@ function renderList() {
   $('spotCount').textContent = `${on}/${state.spots.length}곳 선택`;
   $('planBtn').disabled = on === 0;
   const editing = state.editingId;
+  renderRecBase();
   $('spotList').innerHTML = state.spots.map(s => {
     const r = s.route;
     const metric = !state.origin ? '' : r ? `<b>${fmtMin(r.duration)}${r.estimated ? '<span class="est">추정</span>' : ''}</b><span>${fmtKm(r.distance)}</span>` : '<span>계산 중…</span>';
-    return `<div class="spot ${s.on ? 'on' : ''} ${state.activeId === s.id ? 'active' : ''} ${editing === s.id ? 'editing' : ''}" data-id="${s.id}">
-      <input type="checkbox" data-act="toggle" ${s.on ? 'checked' : ''} aria-label="${esc(s.name)} 선택">
+    return `<div class="spot ${s.on ? 'on' : ''} ${s.fixed ? 'fixed' : ''} ${state.activeId === s.id ? 'active' : ''} ${editing === s.id ? 'editing' : ''}" data-id="${s.id}">
+      <input type="checkbox" data-act="toggle" ${s.on ? 'checked' : ''} ${s.fixed ? 'disabled title="고정된 장소는 항상 포함돼요"' : ''} aria-label="${esc(s.name)} 선택">
       <div><span class="name" data-act="focus">${esc(s.name)}</span><span class="cat">${esc(s.cat)}</span></div>
       <div class="metric">${metric}</div>
       ${s.memo ? `<div class="memo">${esc(s.memo)}</div>` : ''}
@@ -585,6 +761,7 @@ function renderList() {
         체류 <input type="number" min="0" step="10" value="${s.stay}" data-f="stay">분
         ${state.origin ? `· <a href="${kakaoLink(state.origin, s)}" target="_blank" rel="noopener">카카오맵 ↗</a>` : ''}
         <span style="flex:1"></span>
+        <button class="small fixbtn ${s.fixed ? 'on' : ''}" data-act="fix" aria-pressed="${!!s.fixed}">${s.fixed ? '고정됨' : '고정'}</button>
         <button class="small ghost" data-act="edit" title="수정">✎</button>
         <button class="small ghost" data-act="del" title="삭제">✕</button>
       </div>
@@ -602,9 +779,11 @@ $('spotList').addEventListener('click', e => {
   if (!act) return;
   if (act === 'toggle') { s.on = e.target.checked; saveSpots(); state.order = state.order.filter(id => spotById(id)?.on); renderList(); labelPinsByOrder(); drawPins(); }
   else if (act === 'focus') focusSpot(s.id);
+  else if (act === 'fix') toggleFixed(s);
   else if (act === 'edit') { state.editingId = state.editingId === s.id ? null : s.id; renderList(); }
   else if (act === 'del') {
     if (!confirm(`'${s.name}'을(를) 목록에서 삭제할까요?`)) return;
+    if (s.fixed) { clearRecs(); clearResultPins(); }
     state.spots = state.spots.filter(x => x !== s); state.order = state.order.filter(id => id !== s.id);
     saveSpots(); drawPins(); renderList();
   }
@@ -625,7 +804,7 @@ $('sortBtn').onclick = () => {
 };
 $('resetSpots').onclick = async () => {
   if (!confirm('내 스팟 목록을 기본값으로 되돌릴까요? 추가·수정한 내용이 사라져요.')) return;
-  store.del('yj_spots_v2'); loadSpots(); state.order = [];
+  clearRecs(); clearResultPins(); store.del('yj_spots_v2'); loadSpots(); state.order = [];
   await refineDefaultSpots(); drawPins(); renderList(); if (state.origin) computeFromOrigin();
 };
 async function focusSpot(id) {
@@ -642,7 +821,38 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab
 function showTab(id) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === id));
+  setView(id);
 }
+
+/* ---------- 휴대폰 화면: 아래 메뉴로 장소 / 시간표 / 지도 전환 ---------- */
+const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
+function setView(view) {
+  document.body.classList.toggle('mapview', view === 'map');
+  document.querySelectorAll('.mnav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  if (view !== 'map' && isMobile()) window.scrollTo(0, 0);
+}
+function fitMap(which) {
+  if (!state.map) return;
+  const on = selected(), pts = on.length ? on : state.spots;
+  const b = new kakao.maps.LatLngBounds();
+  [...pts, ...(which === 'all' && state.origin ? [state.origin] : [])].forEach(p => b.extend(new kakao.maps.LatLng(p.lat, p.lng)));
+  state.map.setBounds(b, 80, 30, 20, 30);
+}
+document.querySelectorAll('.mnav button').forEach(b => b.onclick = () => {
+  if (b.dataset.view === 'map') { setView('map'); fitMap('spots'); } else showTab(b.dataset.view);
+});
+document.querySelectorAll('.mapfit button').forEach(b => b.onclick = () => fitMap(b.dataset.fit));
+// 장소 이름이나 검색·추천 결과를 누르면 지도로 이동
+$('spotList').addEventListener('click', e => { if (isMobile() && e.target.closest('[data-act="focus"]')) setView('map'); });
+['results', 'recs'].forEach(id => $(id).addEventListener('click', e => { if (isMobile() && e.target.closest('[data-act="peek"]')) setView('map'); }));
+function updateOriginSummary() { $('originSummary').textContent = `${$('departTime').value} 출발 · ${$('homeBy').value}까지 귀가`; }
+['departTime', 'homeBy'].forEach(id => $(id).addEventListener('change', updateOriginSummary));
+updateOriginSummary();
+$('originToggle').onclick = () => {
+  const open = document.querySelector('.origin-sec').classList.toggle('open');
+  $('originToggle').setAttribute('aria-expanded', open);
+  $('originToggle').querySelector('em').textContent = open ? '접기' : '변경';
+};
 
 /* ================================================================
    최적 경로: 실제 도로 시간 행렬 → 정확 해(Held-Karp) / 많으면 근사(최근접+2-opt)
@@ -713,7 +923,7 @@ async function makePlan() {
   const back = $('returnHome').checked;
   const calls = state.restOk ? spots.length * (spots.length + (back ? 1 : 0)) : 0;
   if (calls > 120 && !confirm(`${spots.length}곳은 길찾기 API를 약 ${calls}번 호출해요. 계속할까요?`)) return;
-  showTab('tabPlan');
+  showTab('tabPlan'); clearResultPins();
   $('planBtn').disabled = $('replanBtn').disabled = true;
   try {
     const points = [state.origin, ...spots];
